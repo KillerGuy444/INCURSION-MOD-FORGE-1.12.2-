@@ -47,9 +47,9 @@ public class CommandIncursion extends CommandBase {
         switch (sub) {
             case "status":
                 if (!IncursionManager.active()) {
-                    long days = IncursionManager.daysUntilAuto();
-                    reply(sender, "Nenhuma incursão em andamento."
-                            + (days < 0 ? "" : " Próxima automática em " + days + " dia(s)."));
+                    reply(sender, IncursionManager.invaderVisible()
+                            ? "A realidade está instável. Não é possível prever o choque."
+                            : "Nenhuma incursão em andamento.");
                 } else if (state.phase == IncursionState.Phase.CINEMATIC) {
                     reply(sender, title(state) + " - colisão em andamento.");
                 } else {

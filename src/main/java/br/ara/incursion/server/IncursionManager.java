@@ -112,7 +112,9 @@ public class IncursionManager {
         for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
             WorldServer world = player.getServerWorld();
             if (world.provider.isSurfaceWorld()) {
-                BlockPos column = new BlockPos(player.posX, 0, player.posZ - state.visual.invaderOffset);
+                double az = Math.toRadians(state.visual.spaceAzimuth);
+                BlockPos column = new BlockPos(player.posX - Math.sin(az) * state.visual.invaderOffset, 0,
+                        player.posZ + Math.cos(az) * state.visual.invaderOffset);
                 BlockPos ground = world.getHeight(column);
                 state.impactX = ground.getX();
                 state.impactY = ground.getY() > 0 ? ground.getY() : (int) player.posY;
@@ -160,57 +162,93 @@ public class IncursionManager {
         state = new IncursionState();
     }
 
-    private static long day() {
-        return server.getWorld(0).getWorldTime() / 24000L;
-    }
-
-    /** Recomeça a contagem de dias e sorteia o próximo intervalo. */
+    /** Recomeça o ciclo secreto: sorteia quantos dias até a incursão. */
     private static void resetAuto() {
         RealityData data = RealityData.get(server);
         int[] options = IncursionConfig.get().autoDays;
         int wait = options == null || options.length == 0 ? 3 : options[new Random().nextInt(options.length)];
         data.autoWaitDays = Math.max(1, wait);
-        data.autoStartDay = day();
+        data.cycleTicks = 0;
+        data.appeared = false;
+        data.invader = "";
         data.markDirty();
     }
 
-    /** Dias que faltam, ou -1 se a incursão automática está desligada. */
-    public static long daysUntilAuto() {
-        if (!IncursionConfig.get().autoIncursion || locked()) {
-            return -1;
-        }
-        RealityData data = RealityData.get(server);
-        // primeira vez, ou o relógio foi voltado com /time set
-        if (data.autoWaitDays <= 0 || day() < data.autoStartDay) {
-            resetAuto();
-        }
-        return Math.max(0, data.autoStartDay + data.autoWaitDays - day());
+    private static String currentCode() {
+        String saved = RealityData.get(server).currentCode;
+        return saved.isEmpty() ? RealityCode.display(IncursionConfig.get().defaultRealityA) : saved;
     }
 
-    private static void checkAuto() {
-        if (server.getPlayerList().getPlayers().isEmpty() || daysUntilAuto() != 0) {
+    private static String pickInvader() {
+        IncursionConfig config = IncursionConfig.get();
+        List<String> others = new ArrayList<>();
+        for (String key : config.realities.keySet()) {
+            String code = RealityCode.display(key);
+            if (!code.equalsIgnoreCase(currentCode())) {
+                others.add(code);
+            }
+        }
+        return others.isEmpty() ? RealityCode.display(config.defaultRealityB)
+                : others.get(new Random().nextInt(others.size()));
+    }
+
+    /** Estado "o planeta está no céu", enviado enquanto a contagem não começa. */
+    private static IncursionState loomingState(int arrival) {
+        RealityData data = RealityData.get(server);
+        IncursionConfig config = IncursionConfig.get();
+        IncursionState s = new IncursionState();
+        s.looming = true;
+        s.arrivalTicks = arrival;
+        s.visual = config.visual;
+        s.codeB = data.invader;
+        s.styleB = config.styleFor(data.invader);
+        return s;
+    }
+
+    private static boolean looming() {
+        RealityData data = RealityData.get(server);
+        return !active() && data.appeared && !data.warWorld && IncursionConfig.get().autoIncursion;
+    }
+
+    /** Conta o tempo jogado (dormir não adianta): surgimento aos 2 minutos, choque N dias depois. */
+    private static void tickCycle() {
+        IncursionConfig config = IncursionConfig.get();
+        if (!config.autoIncursion || locked() || server.getPlayerList().getPlayers().isEmpty()) {
             return;
         }
-        IncursionConfig config = IncursionConfig.get();
+        RealityData data = RealityData.get(server);
+        if (data.autoWaitDays <= 0) {
+            resetAuto();
+        }
+        data.cycleTicks++;
+        if (tickCounter % 20 == 0) {
+            data.markDirty();
+        }
         try {
-            String saved = RealityData.get(server).currentCode;
-            String mine = saved.isEmpty() ? RealityCode.display(config.defaultRealityA) : saved;
-            List<String> others = new ArrayList<>();
-            for (String key : config.realities.keySet()) {
-                String code = RealityCode.display(key);
-                if (!code.equalsIgnoreCase(mine)) {
-                    others.add(code);
+            long appearAt = Math.max(5, config.autoAppearSeconds) * 20L;
+            if (!data.appeared) {
+                if (data.cycleTicks >= appearAt) {
+                    data.appeared = true;
+                    data.invader = pickInvader();
+                    data.markDirty();
+                    Network.CHANNEL.sendToAll(new PacketState(loomingState(160)));
                 }
+                return;
             }
-            String invader = others.isEmpty() ? RealityCode.display(config.defaultRealityB)
-                    : others.get(new Random().nextInt(others.size()));
-            start(mine, invader, TimeParser.parseSeconds(config.autoDuration));
-            server.getPlayerList().sendMessage(
-                    new TextComponentString("Incursão detectada: " + invader + " se aproxima!"));
+            int countdown = TimeParser.parseSeconds(config.autoDuration);
+            if (data.cycleTicks >= appearAt + data.autoWaitDays * 24000L - countdown * 20L) {
+                start(currentCode(), data.invader, countdown);
+            } else if (tickCounter % 20 == 0) {
+                Network.CHANNEL.sendToAll(new PacketState(loomingState(0)));
+            }
         } catch (IllegalArgumentException e) {
             System.err.println("[Incursion] Automática não iniciada: " + e.getMessage());
             resetAuto();
         }
+    }
+
+    public static boolean invaderVisible() {
+        return looming();
     }
 
     private static void setStorm(boolean on) {
@@ -288,6 +326,9 @@ public class IncursionManager {
             return;
         }
         tickCounter++;
+        if (state.phase == Phase.IDLE) {
+            tickCycle();
+        }
         if (state.phase == Phase.COUNTDOWN) {
             if (--state.remainingTicks <= 0) {
                 beginSpace();
@@ -304,7 +345,6 @@ public class IncursionManager {
                 broadcast();
             }
         } else if (tickCounter % 20 == 0) {
-            checkAuto();
             if (IncursionConfig.get().oldRealityIsDestroyed) {
                 rescueFromOldReality();
             }
@@ -346,6 +386,8 @@ public class IncursionManager {
         EntityPlayerMP player = (EntityPlayerMP) event.player;
         if (active()) {
             Network.CHANNEL.sendTo(new PacketState(state), player);
+        } else if (looming()) {
+            Network.CHANNEL.sendTo(new PacketState(loomingState(0)), player);
         }
         int current = RealityData.get(server).current;
         if (current != 0) {

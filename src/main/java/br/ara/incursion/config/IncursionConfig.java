@@ -21,6 +21,8 @@ public class IncursionConfig {
     /** A cada ciclo um destes valores é sorteado. Use só um, ex.: [3], para intervalo fixo. */
     public int[] autoDays = {3, 6, 9, 12};
     public String autoDuration = "5m";
+    /** Segundos de jogo até o planeta surgir no céu de um mundo novo. */
+    public int autoAppearSeconds = 120;
     public boolean wipeEnderChest = true;
     public boolean oldRealityIsDestroyed = true;
     public boolean transferLateJoiners = true;

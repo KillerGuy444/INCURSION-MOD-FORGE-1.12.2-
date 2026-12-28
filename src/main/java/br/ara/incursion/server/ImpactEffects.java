@@ -150,7 +150,7 @@ final class ImpactEffects {
             int width = 2 + (int) (6 * (1 - crack / (double) CRACK_LENGTH));
             for (int i = 0; i < CRACKS; i++) {
                 // a primeira rachadura vai na direção do jogador (sul)
-                double angle = Math.PI / 2 + i * Math.PI * 2 / CRACKS + Math.sin(crack * 0.09 + i * 2) * 0.12;
+                double angle = Math.PI * 3 / 4 + i * Math.PI * 2 / CRACKS + Math.sin(crack * 0.09 + i * 2) * 0.12;
                 double cx = state.impactX + Math.cos(angle) * crack + Math.sin(crack * 0.45 + i) * 2;
                 double cz = state.impactZ + Math.sin(angle) * crack;
                 for (int w = -width / 2; w <= width / 2; w++) {

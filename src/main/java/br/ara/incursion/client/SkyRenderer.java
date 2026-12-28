@@ -10,7 +10,6 @@ import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
-import net.minecraft.util.math.Vec3d;
 import org.lwjgl.opengl.GL11;
 
 /** Céu durante a contagem. O planeta tem posição fixa no mundo e não acompanha o jogador. */
@@ -41,36 +40,96 @@ final class SkyRenderer {
         if (storm > 0) {
             redSky(PlanetMesh.rgb(v.stormSkyColor), 0.8F * storm, view * 1.2);
         }
-        if (s.hasImpact && viewer.dimension == s.impactDim) {
-            planet(s, px, py + viewer.getEyeHeight(), pz, view * 1.25, partialTicks);
+        if (mc.world.provider.isSurfaceWorld() && s.styleB != null) {
+            planet(s, viewer, px, py + viewer.getEyeHeight(), pz, view * 1.35, partialTicks);
         }
         GlStateManager.translate(0, -viewer.getEyeHeight(), 0);
         ClientEffects.render(px, py, pz, partialTicks);
         GlStateManager.popMatrix();
     }
 
-    private static void planet(IncursionState s, double ex, double ey, double ez, double limit, float partialTicks) {
-        double left = s.remainingTicks - partialTicks;
-        double radius = s.visual.invaderSize;
-        double x = s.impactX - ex;
-        double y = s.impactY + PlanetPath.bottom(left, s.totalTicks) + radius - ey;
-        double z = s.impactZ - ez;
-        double damage = s.collided ? PlanetPath.damage(left, s.collisionTicks) : 0;
+    /** Direção no céu, no padrão de azimute do Minecraft. */
+    private static double[] direction(double azimuth, double elevation) {
+        double az = Math.toRadians(azimuth), el = Math.toRadians(elevation);
+        return new double[]{-Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)};
+    }
 
-        // quanto mais longe, mais o planeta se mistura com a cor do céu
-        double gap = Math.max(0, Math.sqrt(x * x + y * y + z * z) - radius);
-        float alpha = (float) (1 - Math.min(0.6, gap / 800));
-        float[] c = PlanetMesh.rgb(s.styleB.atmosphereColor);
-        float[] tint = {0.75F + 0.25F * c[0], 0.75F + 0.25F * c[1], 0.75F + 0.25F * c[2]};
-        if (ClientIncursion.storm() > 0) {
-            tint[1] *= 1 - 0.3F * ClientIncursion.storm();
-            tint[2] *= 1 - 0.35F * ClientIncursion.storm();
+    /**
+     * Antes da contagem o planeta está no espaço, na diagonal. Na contagem ele desce
+     * até o ponto de impacto, fixo no mundo.
+     */
+    private static void planet(IncursionState s, Entity viewer, double ex, double ey, double ez,
+                               double limit, float partialTicks) {
+        VisualSettings v = s.visual;
+        double time = viewer.ticksExisted + partialTicks;
+        float arrival = Math.max(0, ClientIncursion.arrival - partialTicks);
+        double[] dir = direction(v.spaceAzimuth, v.spaceElevation);
+        double far = 900;
+
+        RealPlanet.Draw d = new RealPlanet.Draw();
+        d.style = s.styleB;
+        d.limit = limit;
+        d.x = dir[0] * far;
+        d.y = dir[1] * far;
+        d.z = dir[2] * far;
+        d.radius = far * Math.sin(Math.toRadians(Math.min(40, v.spaceSize * s.styleB.sizeMultiplier)));
+        d.spin = viewer.world.getTotalWorldTime() * 0.0002;
+        d.alpha = arrival > 100 ? 0 : (1 - arrival / 100) * 0.94F;
+
+        if (!s.looming && s.hasImpact && viewer.dimension == s.impactDim) {
+            double left = s.remainingTicks - partialTicks;
+            double n = PlanetPath.nominal(s.totalTicks);
+            double w = 1 - Math.max(0, left - n) / Math.max(1, s.totalTicks - n);
+            w = w * w * w;
+            double radius = v.invaderSize;
+            double y = s.impactY + PlanetPath.bottom(left, s.totalTicks) + radius - ey;
+            d.x += (s.impactX - ex - d.x) * w;
+            d.y += (y - d.y) * w;
+            d.z += (s.impactZ - ez - d.z) * w;
+            d.radius += (radius - d.radius) * w;
+            d.crumble = s.collided ? PlanetPath.damage(left, s.collisionTicks) : 0;
         }
-        float spin = (float) ((s.totalTicks - Math.max(left, PlanetPath.nominal(s.totalTicks))) * 0.04);
-        VoxelPlanet.renderSky(tint, alpha, new Vec3d(x, y, z), radius, spin, damage, limit);
-        PlanetMesh.limit = limit;
-        PlanetMesh.atmosphere(s.styleB, x, y, z, radius * 1.12, 0, 0, 0, 0.6F);
-        PlanetMesh.limit = 0;
+        if (d.alpha > 0.01F) {
+            RealPlanet.draw(d, time);
+        }
+        if (arrival > 0) {
+            cracks(dir, limit * 0.9, arrival);
+        }
+    }
+
+    /** Rachaduras no céu, como vidro quebrando, em volta de onde o planeta surge. */
+    private static void cracks(double[] dir, double distance, float arrival) {
+        double grow = Math.min(1, (160 - arrival) / 25.0);
+        float alpha = (float) Math.min(1, arrival / 60.0);
+        double cx = dir[0] * distance, cy = dir[1] * distance, cz = dir[2] * distance;
+        double ul = Math.sqrt(dir[0] * dir[0] + dir[2] * dir[2]) + 1e-6;
+        double ux = -dir[2] / ul, uz = dir[0] / ul;
+        double vx = dir[1] * uz, vy = dir[2] * ux - dir[0] * uz, vz = -dir[1] * ux;
+        PlanetMesh.additive();
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buffer = tess.getBuffer();
+        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        java.util.Random random = new java.util.Random(99);
+        for (int ray = 0; ray < 16; ray++) {
+            double angle = ray * Math.PI / 8 + random.nextDouble() * 0.3;
+            double a = 0, b = 0;
+            for (int step = 0; step < 9; step++) {
+                double bend = angle + (random.nextDouble() - 0.5) * 1.3;
+                double length = distance * 0.075 * grow;
+                double na = a + Math.cos(bend) * length, nb = b + Math.sin(bend) * length;
+                double width = distance * 0.006 * (1 - step / 10.0);
+                double pa = -Math.sin(bend) * width, pb = Math.cos(bend) * width;
+                double[][] quad = {{a + pa, b + pb}, {a - pa, b - pb}, {na - pa, nb - pb}, {na + pa, nb + pb}};
+                for (double[] q : quad) {
+                    buffer.pos(cx + ux * q[0] + vx * q[1], cy + vy * q[1], cz + uz * q[0] + vz * q[1])
+                            .color(0.75F, 0.9F, 1F, alpha).endVertex();
+                }
+                a = na;
+                b = nb;
+            }
+        }
+        tess.draw();
+        PlanetMesh.restore();
     }
 
     /** Cúpula vermelha atrás do planeta; o terreno continua na frente. */

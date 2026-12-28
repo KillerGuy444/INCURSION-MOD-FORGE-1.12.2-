@@ -14,6 +14,10 @@ public class IncursionState {
     public int remainingTicks;
     public int cinematicTicks;
     public int elapsedTicks;
+    /** O planeta já surgiu no céu, mas a contagem ainda não começou. */
+    public boolean looming;
+    /** Ticks restantes da quebra da realidade (só no pacote de surgimento). */
+    public int arrivalTicks;
     public boolean hasImpact;
     public int impactX, impactY, impactZ, impactDim;
     /** true quando a hitbox do planeta encostou no chão. */

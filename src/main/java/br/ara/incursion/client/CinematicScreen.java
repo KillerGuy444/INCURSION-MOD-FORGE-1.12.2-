@@ -84,20 +84,14 @@ public class CinematicScreen extends GuiScreen {
         GlStateManager.enableDepth();
         stars();
 
-        float[] mine = {1F, 1F, 1F};
-        float[] c = PlanetMesh.rgb(s.styleB.atmosphereColor);
-        float[] theirs = {0.55F + 0.45F * c[0], 0.55F + 0.45F * c[1], 0.55F + 0.45F * c[2]};
         float[] fire = PlanetMesh.rgb(v.explosionColor);
 
-        if (burst < 1 && gather < 0.5) {
+        if (burst < 1 && gather < 0.4) {
             // já começam atravessados um no outro
             double d = R * (0.85 - 0.3 * Math.min(1, t / EXPLODE));
-            VoxelPlanet.render(mine, null, -d, 0, 0, R, 0, burst, 1);
-            VoxelPlanet.render(theirs, null, d, 0, 0, R, 180, burst, 1);
+            planet(s.styleA, -d, R, ex, ey, ez, time, burst, false, 1, -1);
+            planet(s.styleB, d, R, ex, ey, ez, time, burst, true, 1, -1);
             if (burst == 0) {
-                PlanetStyle own = s.styleA;
-                PlanetMesh.atmosphere(own, -d, 0, 0, R * 1.12, ex, ey, ez, 0.6F);
-                PlanetMesh.atmosphere(s.styleB, d, 0, 0, R * 1.12, ex, ey, ez, 0.6F);
                 PlanetMesh.glow(0, 0, 0, 5 + 6 * t / EXPLODE, fire, 0.35F);
             }
         }
@@ -111,17 +105,15 @@ public class CinematicScreen extends GuiScreen {
             }
         }
         if (gather > 0) {
-            // pedaços dos dois mundos são puxados e formam o novo planeta
-            float[] war = {0.75F, 0.85F, 1F};
-            float[] ash = {0.6F, 0.55F, 0.6F};
             double radius = R * 1.4;
-            VoxelPlanet.render(war, ash, 0, 0, 0, radius, (float) (time * 0.4), 0, gather);
-            if (gather < 1) {
-                PlanetMesh.glow(0, 0, 0, radius * (0.4 + 0.5 * gather), fire, (float) (0.3 * (1 - gather)));
+            if (gather < 0.75) {
+                // placas dos dois mundos são puxadas para o mesmo ponto
+                planet(s.styleA, 0, radius, ex, ey, ez, time, 0, false, gather / 0.75, 0);
+                planet(s.styleB, 0, radius, ex, ey, ez, time, 0, false, gather / 0.75, 1);
             } else {
-                PlanetStyle glow = new PlanetStyle();
-                glow.atmosphereColor = "#3388FF";
-                PlanetMesh.atmosphere(glow, 0, 0, 0, radius * 1.12, ex, ey, ez, 0.8F);
+                PlanetStyle war = new PlanetStyle("belico", "#3388FF");
+                planet(war, 0, radius, ex, ey, ez, time, 0, false, 1, -1);
+                PlanetMesh.glow(0, 0, 0, radius * 1.05, fire, (float) (0.5 * (1 - gather) / 0.25));
             }
         }
 
@@ -129,6 +121,26 @@ public class CinematicScreen extends GuiScreen {
         GlStateManager.matrixMode(GL11.GL_PROJECTION);
         GlStateManager.popMatrix();
         GlStateManager.matrixMode(GL11.GL_MODELVIEW);
+        GlStateManager.popMatrix();
+    }
+
+    /** O desenho do planeta é relativo à câmera; aqui ela está em (ex, ey, ez). */
+    private void planet(PlanetStyle style, double x, double radius, double ex, double ey, double ez, double time,
+                        double burst, boolean mirrored, double gather, int parity) {
+        RealPlanet.Draw d = new RealPlanet.Draw();
+        d.style = style;
+        d.x = x - ex;
+        d.y = -ey;
+        d.z = -ez;
+        d.radius = radius;
+        d.spin = time * 0.004;
+        d.burst = burst;
+        d.mirrored = mirrored;
+        d.gather = gather;
+        d.parity = parity;
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(ex, ey, ez);
+        RealPlanet.draw(d, time);
         GlStateManager.popMatrix();
     }
 

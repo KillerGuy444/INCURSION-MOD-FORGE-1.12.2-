@@ -26,6 +26,10 @@ public class RealityData extends WorldSavedData {
     /** true depois que os jogadores chegam ao Mundo Bélico. */
     public boolean warWorld;
     public int autoWaitDays;
+    /** Ticks jogados neste ciclo, se o planeta já surgiu e qual é a realidade dele. */
+    public long cycleTicks;
+    public boolean appeared;
+    public String invader = "";
     private final Map<Integer, BlockPos> spawns = new HashMap<>();
 
     public RealityData(String name) {
@@ -64,6 +68,9 @@ public class RealityData extends WorldSavedData {
         autoStartDay = nbt.getLong("autoStartDay");
         warWorld = nbt.getBoolean("warWorld");
         autoWaitDays = nbt.getInteger("autoWaitDays");
+        cycleTicks = nbt.getLong("cycleTicks");
+        appeared = nbt.getBoolean("appeared");
+        invader = nbt.getString("invader");
         spawns.clear();
         NBTTagCompound list = nbt.getCompoundTag("spawns");
         for (String key : list.getKeySet()) {
@@ -80,6 +87,9 @@ public class RealityData extends WorldSavedData {
         nbt.setLong("autoStartDay", autoStartDay);
         nbt.setBoolean("warWorld", warWorld);
         nbt.setInteger("autoWaitDays", autoWaitDays);
+        nbt.setLong("cycleTicks", cycleTicks);
+        nbt.setBoolean("appeared", appeared);
+        nbt.setString("invader", invader);
         NBTTagCompound list = new NBTTagCompound();
         for (Map.Entry<Integer, BlockPos> e : spawns.entrySet()) {
             list.setLong(String.valueOf(e.getKey()), e.getValue().toLong());

@@ -26,6 +26,10 @@ public class VisualSettings {
     /** O planeta toca o chão quando faltarem estes segundos. */
     public int collisionSeconds = 28;
     public float invaderSize = 200F;
+    /** Posição no espaço: azimute 225 = nordeste; altura e tamanho em graus. */
+    public float spaceAzimuth = 225F;
+    public float spaceElevation = 40F;
+    public float spaceSize = 22F;
     /** Distância (ao norte) do ponto de impacto no início. */
     public int invaderOffset = 140;
     /** Duração da cena no espaço. */

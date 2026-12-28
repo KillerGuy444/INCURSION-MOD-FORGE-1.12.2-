@@ -26,6 +26,8 @@ public class ClientIncursion {
     static final int OUTRO_LENGTH = 70;
     static IncursionState state = new IncursionState();
     static int outroTicks;
+    /** Ticks restantes da quebra da realidade. */
+    static int arrival;
     private static long clientTicks;
     private static StormMusic music;
     private static boolean musicDone;
@@ -72,7 +74,7 @@ public class ClientIncursion {
         if (k <= 0 || mc.player == null || mc.player.capabilities.isFlying || mc.player.isSpectator()) {
             return;
         }
-        double az = Math.toRadians(state.visual.skyAzimuth);
+        double az = Math.toRadians(state.visual.spaceAzimuth);
         double gust = 0.7 + 0.5 * Math.sin(clientTicks * 0.07) * Math.sin(clientTicks * 0.023);
         double force = state.visual.windStrength * k * gust * (mc.player.onGround ? 1 : 0.25);
         mc.player.motionX += -Math.sin(az) * force;
@@ -101,6 +103,9 @@ public class ClientIncursion {
             return;
         }
         state = incoming;
+        if (incoming.arrivalTicks > 0) {
+            arrival = incoming.arrivalTicks;
+        }
         if (old != incoming.phase) {
             if (incoming.phase == Phase.COUNTDOWN) {
                 sound(SoundEvents.ENTITY_WITHER_SPAWN, 0.6F);
@@ -152,6 +157,18 @@ public class ClientIncursion {
             return;
         }
         clientTicks++;
+        if (arrival > 0) {
+            if (arrival == 158) {
+                sound(SoundEvents.BLOCK_GLASS_BREAK, 0.5F);
+                sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.5F);
+                sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5F);
+            } else if (arrival == 135 || arrival == 118) {
+                sound(SoundEvents.BLOCK_GLASS_BREAK, 0.6F);
+            } else if (arrival == 90) {
+                sound(SoundEvents.ENTITY_ENDERDRAGON_GROWL, 0.5F);
+            }
+            arrival--;
+        }
         tickMusic(mc);
         wind(mc);
         if (state.phase == Phase.COUNTDOWN) {
@@ -183,7 +200,7 @@ public class ClientIncursion {
 
     @SubscribeEvent
     public void onWorldRender(RenderWorldLastEvent event) {
-        if (state.phase == Phase.COUNTDOWN) {
+        if (state.phase == Phase.COUNTDOWN || (state.phase == Phase.IDLE && state.looming)) {
             SkyRenderer.render(state, event.getPartialTicks());
         }
     }
@@ -203,6 +220,14 @@ public class ClientIncursion {
 
     @SubscribeEvent
     public void onCamera(EntityViewRenderEvent.CameraSetup event) {
+        double time = clientTicks + event.getRenderPartialTicks();
+        if (arrival > 0 && state.visual != null) {
+            // tremor enquanto a realidade se quebra
+            float quake = (float) (Math.min(1, arrival / 100.0) * 1.1 * state.visual.cameraShake);
+            event.setYaw(event.getYaw() + (float) Math.sin(time * 2.6) * quake);
+            event.setPitch(event.getPitch() + (float) Math.sin(time * 3.3) * quake * 0.7F);
+            event.setRoll(event.getRoll() + (float) Math.sin(time * 1.9) * quake);
+        }
         if (state.phase != Phase.COUNTDOWN || state.visual == null) {
             return;
         }
@@ -210,7 +235,6 @@ public class ClientIncursion {
         double k = Math.max(0, progress(0) - 0.5) * 2;
         double hit = state.collided ? 0.35 : 0;
         float amount = (float) ((k * k * 0.25 + hit) * state.visual.cameraShake);
-        double time = clientTicks + event.getRenderPartialTicks();
         event.setYaw(event.getYaw() + (float) Math.sin(time * 2.3) * amount);
         event.setPitch(event.getPitch() + (float) Math.sin(time * 3.1) * amount * 0.7F);
         event.setRoll(event.getRoll() + (float) Math.sin(time * 1.7) * amount);
@@ -268,6 +292,7 @@ public class ClientIncursion {
         Minecraft.getMinecraft().addScheduledTask(() -> {
             state = new IncursionState();
             outroTicks = 0;
+            arrival = 0;
             stopMusic();
             musicDone = false;
             ClientEffects.clear();

@@ -46,7 +46,6 @@ final class ClientEffects {
     static void clear() {
         DEBRIS.clear();
         BOLTS.clear();
-        VoxelPlanet.clear();
     }
 
     static void strike(int x, int y, int z) {
