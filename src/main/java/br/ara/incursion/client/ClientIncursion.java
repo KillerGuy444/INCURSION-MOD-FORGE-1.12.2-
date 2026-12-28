@@ -1,0 +1,197 @@
+package br.ara.incursion.client;
+
+import br.ara.incursion.network.IncursionState;
+import br.ara.incursion.network.IncursionState.Phase;
+import br.ara.incursion.util.TimeParser;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.audio.PositionedSoundRecord;
+import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.gui.Gui;
+import net.minecraft.client.gui.ScaledResolution;
+import net.minecraft.client.renderer.GlStateManager;
+import net.minecraft.init.SoundEvents;
+import net.minecraft.util.SoundEvent;
+import net.minecraftforge.client.event.EntityViewRenderEvent;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.client.event.RenderWorldLastEvent;
+import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
+import net.minecraftforge.fml.common.gameevent.TickEvent;
+import net.minecraftforge.fml.common.network.FMLNetworkEvent;
+
+/** Estado no cliente, sons, HUD, céu e tremor de câmera. */
+public class ClientIncursion {
+    static final int OUTRO_LENGTH = 70;
+    static IncursionState state = new IncursionState();
+    static int outroTicks;
+    private static long clientTicks;
+
+    public static void apply(IncursionState incoming) {
+        Minecraft mc = Minecraft.getMinecraft();
+        Phase old = state.phase;
+        if (incoming.phase == Phase.OUTRO) {
+            outroTicks = OUTRO_LENGTH;
+            state = incoming;
+            return;
+        }
+        // o pacote IDLE não interrompe o clarão final
+        if (old == Phase.OUTRO && incoming.phase == Phase.IDLE) {
+            return;
+        }
+        state = incoming;
+        if (old != incoming.phase) {
+            if (incoming.phase == Phase.COUNTDOWN) {
+                sound(SoundEvents.ENTITY_WITHER_SPAWN, 0.6F);
+            } else if (incoming.phase == Phase.CINEMATIC) {
+                sound(SoundEvents.ENTITY_ENDERDRAGON_GROWL, 0.5F);
+                mc.displayGuiScreen(new CinematicScreen());
+            } else if (incoming.phase == Phase.IDLE) {
+                closeScreen();
+            }
+        }
+    }
+
+    /** 0 no início da contagem, 1 no zero. */
+    static double progress(float partialTicks) {
+        if (state.totalTicks <= 0) {
+            return 0;
+        }
+        double done = state.totalTicks - state.remainingTicks + partialTicks;
+        return Math.max(0, Math.min(1, done / state.totalTicks));
+    }
+
+    private static void closeScreen() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.currentScreen instanceof CinematicScreen) {
+            mc.displayGuiScreen(null);
+        }
+    }
+
+    private static void sound(SoundEvent sound, float pitch) {
+        float configured = state.visual == null ? 1 : state.visual.soundPitch;
+        Minecraft.getMinecraft().getSoundHandler()
+                .playSound(PositionedSoundRecord.getMasterRecord(sound, pitch * configured));
+    }
+
+    @SubscribeEvent
+    public void onTick(TickEvent.ClientTickEvent event) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (event.phase != TickEvent.Phase.END || mc.world == null || mc.isGamePaused()) {
+            return;
+        }
+        clientTicks++;
+        if (state.phase == Phase.COUNTDOWN) {
+            state.remainingTicks = Math.max(0, state.remainingTicks - 1);
+            double p = progress(0);
+            int interval = (int) (200 - 160 * p);
+            if (clientTicks % Math.max(1, interval) == 0) {
+                sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.5F + (float) p * 0.4F);
+            }
+        } else if (state.phase == Phase.CINEMATIC) {
+            state.elapsedTicks++;
+            int impact = (int) (state.cinematicTicks * 0.6);
+            if (state.elapsedTicks == impact / 2) {
+                sound(SoundEvents.BLOCK_PORTAL_TRIGGER, 0.6F);
+            }
+            if (state.elapsedTicks == impact) {
+                sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5F);
+                sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.5F);
+            }
+            if (state.elapsedTicks == impact + 12 || state.elapsedTicks == impact + 30) {
+                sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.7F);
+            }
+            keepScreen(mc);
+        } else if (state.phase == Phase.OUTRO) {
+            if (--outroTicks <= 0) {
+                state = new IncursionState();
+                closeScreen();
+            } else {
+                keepScreen(mc);
+            }
+        }
+    }
+
+    /** A troca de dimensão fecha telas; a cena é reaberta. */
+    private static void keepScreen(Minecraft mc) {
+        if (!(mc.currentScreen instanceof CinematicScreen)) {
+            mc.displayGuiScreen(new CinematicScreen());
+        }
+    }
+
+    @SubscribeEvent
+    public void onWorldRender(RenderWorldLastEvent event) {
+        if (state.phase == Phase.COUNTDOWN) {
+            SkyRenderer.render(state, event.getPartialTicks(), clientTicks + event.getPartialTicks());
+        }
+    }
+
+    @SubscribeEvent
+    public void onFog(EntityViewRenderEvent.FogColors event) {
+        if (state.phase != Phase.COUNTDOWN || state.visual == null) {
+            return;
+        }
+        float[] c = PlanetMesh.rgb(state.visual.skyTintColor);
+        float k = (float) progress(0) * state.visual.skyTintStrength;
+        event.setRed(event.getRed() + (c[0] - event.getRed()) * k);
+        event.setGreen(event.getGreen() + (c[1] - event.getGreen()) * k);
+        event.setBlue(event.getBlue() + (c[2] - event.getBlue()) * k);
+    }
+
+    @SubscribeEvent
+    public void onCamera(EntityViewRenderEvent.CameraSetup event) {
+        if (state.phase != Phase.COUNTDOWN || state.visual == null) {
+            return;
+        }
+        // tremores só na segunda metade, cada vez mais fortes
+        double k = Math.max(0, progress(0) - 0.5) * 2;
+        float amount = (float) (k * k * state.visual.cameraShake);
+        double time = clientTicks + event.getRenderPartialTicks();
+        event.setYaw(event.getYaw() + (float) Math.sin(time * 2.3) * amount);
+        event.setPitch(event.getPitch() + (float) Math.sin(time * 3.1) * amount * 0.7F);
+        event.setRoll(event.getRoll() + (float) Math.sin(time * 1.7) * amount);
+    }
+
+    @SubscribeEvent
+    public void onHud(RenderGameOverlayEvent.Post event) {
+        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL || state.phase != Phase.COUNTDOWN
+                || state.visual == null) {
+            return;
+        }
+        Minecraft mc = Minecraft.getMinecraft();
+        ScaledResolution res = new ScaledResolution(mc);
+        int width = res.getScaledWidth();
+        int tint = (int) (progress(0) * state.visual.screenTintStrength * 255);
+        if (tint > 3) {
+            Gui.drawRect(0, 0, width, res.getScaledHeight(),
+                    Math.min(255, tint) << 24 | color(state.visual.skyTintColor));
+        }
+        String title;
+        try {
+            title = String.format(state.visual.hudTitle, state.codeA, state.codeB);
+        } catch (java.util.IllegalFormatException e) {
+            title = "Incursion " + state.codeA + " e " + state.codeB;
+        }
+        FontRenderer font = mc.fontRenderer;
+        String time = TimeParser.format((state.remainingTicks + 19) / 20);
+        float scale = state.visual.hudScale;
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(width / 2F, state.visual.hudOffsetY, 0);
+        GlStateManager.scale(scale, scale, 1);
+        font.drawStringWithShadow(title, -font.getStringWidth(title) / 2F, 0, color(state.visual.hudTitleColor));
+        font.drawStringWithShadow(time, -font.getStringWidth(time) / 2F, 12, color(state.visual.hudTimerColor));
+        GlStateManager.popMatrix();
+        GlStateManager.color(1, 1, 1, 1);
+    }
+
+    private static int color(String hex) {
+        float[] c = PlanetMesh.rgb(hex);
+        return (int) (c[0] * 255) << 16 | (int) (c[1] * 255) << 8 | (int) (c[2] * 255);
+    }
+
+    @SubscribeEvent
+    public void onDisconnect(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
+        Minecraft.getMinecraft().addScheduledTask(() -> {
+            state = new IncursionState();
+            outroTicks = 0;
+        });
+    }
+}

@@ -1,0 +1,25 @@
+package br.ara.incursion.config;
+
+/** Configurações visuais, enviadas do servidor para todos os clientes. */
+public class VisualSettings {
+    public String hudTitle = "Incursion %s e %s";
+    public String hudTitleColor = "#FFFFFF";
+    public String hudTimerColor = "#FF5555";
+    public float hudScale = 1.4F;
+    public int hudOffsetY = 24;
+
+    public float skyAzimuth = 180F;
+    public float skyElevation = 38F;
+    public float skyStartSeparation = 140F;
+    public float skyEndSeparation = 44F;
+    public float skyStartSize = 5F;
+    public float skyEndSize = 14F;
+
+    public String skyTintColor = "#5A1030";
+    public float skyTintStrength = 0.65F;
+    public float screenTintStrength = 0.18F;
+    public float cameraShake = 1.0F;
+    public float soundPitch = 1.0F;
+    public String explosionColor = "#FFB050";
+    public int explosionParticles = 900;
+}

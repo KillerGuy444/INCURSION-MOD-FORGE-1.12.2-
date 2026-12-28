@@ -1,0 +1,11 @@
+package br.ara.incursion.proxy;
+
+import br.ara.incursion.network.IncursionState;
+
+public class CommonProxy {
+    public void preInit() {}
+
+    public void handleState(IncursionState state) {}
+
+    public void registerDimension(int id) {}
+}
