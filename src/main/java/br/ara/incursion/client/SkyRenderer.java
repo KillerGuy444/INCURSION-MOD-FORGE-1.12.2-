@@ -90,7 +90,10 @@ final class SkyRenderer {
         double contact = v.contactSeconds * 20;
         double radius = v.planetRadius * s.styleB.sizeMultiplier;
         double away = PlanetPath.distance(left, s.totalTicks, contact);
-        double sink = PlanetPath.sink(left, contact, v.planetRadius);
+        double after = v.aftermathSeconds * 20;
+        double impact = PlanetPath.impact(left, contact, after);
+        // atravessa o chão com força: no fim está mais da metade enterrado
+        double sink = 1.1 * radius * Math.pow(impact, 0.8);
 
         // tudo relativo aos olhos da câmera
         double x = ix + dirX * Math.cos(el) * away - px;
@@ -102,9 +105,10 @@ final class SkyRenderer {
         y *= k;
         z *= k;
         radius *= k;
-        PlanetMesh.planet(s.styleB, x, y, z, radius, time * 0.0015 * s.styleB.rotationSpeed);
-        if (Math.sqrt(x * x + y * y + z * z) > radius * 1.2) {
-            PlanetMesh.atmosphere(s.styleB, x, y, z, radius, 0, 0, 0, 0.9F);
+        float spin = (float) ((s.totalTicks - Math.max(left, contact)) * 0.08 * s.styleB.rotationSpeed);
+        VoxelPlanet.render(s.styleB, x, y, z, radius, spin, impact, contact + after);
+        if (impact == 0 && Math.sqrt(x * x + y * y + z * z) > radius * 1.4) {
+            PlanetMesh.atmosphere(s.styleB, x, y, z, radius * 1.12, 0, 0, 0, 0.6F);
         }
     }
 }

@@ -30,6 +30,10 @@ public class VisualSettings {
     public int impactDistance = 90;
     /** false = sem cratera, lava nem fogo. */
     public boolean destroyTerrain = true;
+    /** Segundos de destruição depois do 00:00, antes do clarão. */
+    public int aftermathSeconds = 10;
+    /** Raio da cratera. Diminua se o jogo travar. */
+    public int craterRadius = 60;
 
     public String skyTintColor = "#5A1030";
     public float skyTintStrength = 0.65F;

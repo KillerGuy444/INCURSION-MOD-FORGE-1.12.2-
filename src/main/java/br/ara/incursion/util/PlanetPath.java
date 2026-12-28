@@ -1,6 +1,6 @@
 package br.ara.incursion.util;
 
-/** Trajetória do planeta invasor, igual no servidor (destruição) e no cliente (desenho). */
+/** Trajetória do planeta e avanço da destruição (servidor e cliente usam as mesmas contas). */
 public final class PlanetPath {
     private PlanetPath() {}
 
@@ -12,17 +12,12 @@ public final class PlanetPath {
         return 700 * Math.pow((left - contact) / Math.max(1, total - contact), 1.2);
     }
 
-    /** Quanto o planeta já afundou depois de tocar. */
-    public static double sink(double left, double contact, double radius) {
-        if (left >= contact) {
-            return 0;
-        }
-        return 0.55 * radius * (1 - Math.max(0, left) / Math.max(1, contact));
+    /** 0 no toque, 1 no fim (contagem já negativa, depois do zero). */
+    public static double impact(double left, double contact, double after) {
+        return Math.max(0, Math.min(1, (contact - left) / Math.max(1, contact + after)));
     }
 
-    /** Raio do círculo em que a esfera corta o chão. */
-    public static double craterRadius(double sink, double radius) {
-        double h = radius - sink;
-        return Math.sqrt(Math.max(0, radius * radius - h * h));
+    public static double craterRadius(double impact, double max) {
+        return impact <= 0 ? 0 : 10 + (max - 10) * Math.pow(impact, 0.7);
     }
 }

@@ -250,7 +250,7 @@ public class IncursionManager {
         }
         tickCounter++;
         if (state.phase == Phase.COUNTDOWN) {
-            if (--state.remainingTicks <= 0) {
+            if (--state.remainingTicks <= -state.visual.aftermathSeconds * 20) {
                 finish();
                 return;
             }

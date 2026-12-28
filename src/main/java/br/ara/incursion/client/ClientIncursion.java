@@ -137,7 +137,8 @@ public class ClientIncursion {
         tickMusic(mc);
         wind(mc);
         if (state.phase == Phase.COUNTDOWN) {
-            state.remainingTicks = Math.max(0, state.remainingTicks - 1);
+            int end = state.visual == null ? 0 : -state.visual.aftermathSeconds * 20;
+            state.remainingTicks = Math.max(end, state.remainingTicks - 1);
             double p = progress(0);
             int interval = (int) (200 - 160 * p);
             if (clientTicks % Math.max(1, interval) == 0) {
@@ -178,9 +179,8 @@ public class ClientIncursion {
         }
         // tremores só na segunda metade, cada vez mais fortes
         double k = Math.max(0, progress(0) - 0.5) * 2;
-        double contact = state.visual.contactSeconds * 20;
-        double hit = state.remainingTicks <= contact ? 1.5 + 2 * (1 - state.remainingTicks / contact) : 0;
-        float amount = (float) ((k * k + hit) * state.visual.cameraShake);
+        double hit = state.remainingTicks <= state.visual.contactSeconds * 20 ? 0.35 : 0;
+        float amount = (float) ((k * k * 0.25 + hit) * state.visual.cameraShake);
         double time = clientTicks + event.getRenderPartialTicks();
         event.setYaw(event.getYaw() + (float) Math.sin(time * 2.3) * amount);
         event.setPitch(event.getPitch() + (float) Math.sin(time * 3.1) * amount * 0.7F);
@@ -198,7 +198,7 @@ public class ClientIncursion {
         int width = res.getScaledWidth();
         // clarão: cobre o último segundo e meio e a troca de mundo
         float flash = state.phase == Phase.OUTRO ? Math.min(1, outroTicks * 1.5F / OUTRO_LENGTH)
-                : Math.max(0, 1 - state.remainingTicks / 30F);
+                : Math.max(0, 1 - (state.remainingTicks + state.visual.aftermathSeconds * 20) / 30F);
         if (flash > 0.02F) {
             Gui.drawRect(0, 0, width, res.getScaledHeight(), (int) (flash * 255) << 24 | 0xFFF4E0);
         }
@@ -218,7 +218,7 @@ public class ClientIncursion {
             title = "Incursion " + state.codeA + " e " + state.codeB;
         }
         FontRenderer font = mc.fontRenderer;
-        String time = TimeParser.format((state.remainingTicks + 19) / 20);
+        String time = TimeParser.format(Math.max(0, (state.remainingTicks + 19) / 20));
         float scale = state.visual.hudScale;
         GlStateManager.pushMatrix();
         GlStateManager.translate(width / 2F, state.visual.hudOffsetY, 0);

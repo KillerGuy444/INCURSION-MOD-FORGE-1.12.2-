@@ -44,6 +44,7 @@ final class ClientEffects {
     static void clear() {
         DEBRIS.clear();
         BOLTS.clear();
+        VoxelPlanet.clear();
     }
 
     static void strike(int x, int y, int z) {
@@ -89,9 +90,9 @@ final class ClientEffects {
                 || s.remainingTicks > v.contactSeconds * 20) {
             return;
         }
-        double sink = PlanetPath.sink(s.remainingTicks, v.contactSeconds * 20, v.planetRadius);
-        double crater = PlanetPath.craterRadius(sink, v.planetRadius);
-        for (int i = 0; i < 8 && DEBRIS.size() < 600; i++) {
+        double impact = PlanetPath.impact(s.remainingTicks, v.contactSeconds * 20, v.aftermathSeconds * 20);
+        double crater = PlanetPath.craterRadius(impact, v.craterRadius);
+        for (int i = 0; i < 12 && DEBRIS.size() < 700; i++) {
             double angle = RANDOM.nextDouble() * Math.PI * 2;
             double speed = 0.2 + RANDOM.nextDouble() * 0.9;
             Debris d = new Debris();
@@ -101,7 +102,7 @@ final class ClientEffects {
             d.mx = Math.cos(angle) * speed;
             d.my = 0.5 + RANDOM.nextDouble() * 1.4;
             d.mz = Math.sin(angle) * speed;
-            d.size = 0.5F + RANDOM.nextFloat() * 1.8F;
+            d.size = 0.8F + RANDOM.nextFloat() * 2.4F;
             d.block = randomBlock();
             DEBRIS.add(d);
         }

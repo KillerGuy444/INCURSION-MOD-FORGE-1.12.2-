@@ -53,7 +53,7 @@ public class CommandIncursion extends CommandBase {
                 } else if (state.phase == IncursionState.Phase.CINEMATIC) {
                     reply(sender, title(state) + " - colisão em andamento.");
                 } else {
-                    reply(sender, title(state) + " - restam " + TimeParser.format((state.remainingTicks + 19) / 20));
+                    reply(sender, title(state) + " - restam " + TimeParser.format(Math.max(0, (state.remainingTicks + 19) / 20)));
                 }
                 return;
             case "cancel":

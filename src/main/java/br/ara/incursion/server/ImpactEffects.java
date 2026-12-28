@@ -23,12 +23,14 @@ final class ImpactEffects {
     private static final Random RANDOM = new Random();
     private static final List<int[]> columns = new ArrayList<>();
     private static int next;
+    private static int fissure;
 
     private ImpactEffects() {}
 
     static void reset() {
         columns.clear();
         next = 0;
+        fissure = 0;
     }
 
     static void lightning(MinecraftServer server, boolean burn) {
@@ -67,15 +69,13 @@ final class ImpactEffects {
         }
     }
 
-    /** Abre a cratera conforme o planeta afunda, do centro para fora. */
+    /** Cratera que cresce do centro para fora, com rachaduras de lava na frente dela. */
     static void crater(WorldServer world, IncursionState state, int tick) {
         VisualSettings v = state.visual;
-        double contact = v.contactSeconds * 20;
-        double radius = v.planetRadius;
-        double maxSink = PlanetPath.sink(0, contact, radius);
-        double current = PlanetPath.craterRadius(PlanetPath.sink(state.remainingTicks, contact, radius), radius);
+        int max = Math.max(16, Math.min(96, v.craterRadius));
+        double impact = PlanetPath.impact(state.remainingTicks, v.contactSeconds * 20, v.aftermathSeconds * 20);
+        double current = PlanetPath.craterRadius(impact, max);
         if (columns.isEmpty()) {
-            int max = (int) Math.ceil(PlanetPath.craterRadius(maxSink, radius));
             for (int x = -max; x <= max; x++) {
                 for (int z = -max; z <= max; z++) {
                     if (x * x + z * z <= max * max) {
@@ -85,32 +85,28 @@ final class ImpactEffects {
             }
             columns.sort((a, b) -> Integer.compare(a[0] * a[0] + a[1] * a[1], b[0] * b[0] + b[1] * b[1]));
         }
-        for (int budget = 80; budget > 0 && next < columns.size(); budget--) {
+        int budget = 1500;
+        while (budget > 0 && next < columns.size()) {
             int[] c = columns.get(next);
             double d2 = c[0] * c[0] + c[1] * c[1];
             if (d2 > current * current) {
                 break;
             }
             next++;
-            BlockPos column = new BlockPos(state.impactX + c[0], 0, state.impactZ + c[1]);
-            if (!world.isBlockLoaded(column)) {
-                continue;
-            }
-            int bottom = (int) Math.max(5, state.impactY + radius - maxSink - Math.sqrt(radius * radius - d2));
-            int top = Math.min(world.getHeight(column).getY(), state.impactY + 40);
-            for (int y = top; y >= bottom; y--) {
-                BlockPos p = new BlockPos(column.getX(), y, column.getZ());
-                if (!world.isAirBlock(p) && world.getBlockState(p).getBlock() != Blocks.BEDROCK) {
-                    world.setBlockState(p, Blocks.AIR.getDefaultState(), 2);
-                }
-            }
-            if (top >= bottom && RANDOM.nextInt(4) == 0) {
-                BlockPos floor = new BlockPos(column.getX(), bottom - 1, column.getZ());
-                world.setBlockState(floor, (RANDOM.nextInt(4) == 0 ? Blocks.LAVA : Blocks.MAGMA)
-                        .getDefaultState(), 2);
+            int depth = (int) (30 * (1 - d2 / (max * max))) + 2 + RANDOM.nextInt(3);
+            budget -= carve(world, state, state.impactX + c[0], state.impactZ + c[1], depth, 4);
+        }
+        while (fissure < current * 1.45) {
+            fissure++;
+            for (int ray = 0; ray < 9; ray++) {
+                double angle = ray * Math.PI * 2 / 9 + Math.sin(fissure * 0.17 + ray) * 0.18;
+                int x = state.impactX + (int) (Math.cos(angle) * fissure);
+                int z = state.impactZ + (int) (Math.sin(angle) * fissure);
+                carve(world, state, x, z, 9, 1);
+                carve(world, state, x + 1, z, 7, 1);
             }
         }
-        if (tick % 3 == 0) {
+        if (tick % 2 == 0) {
             double angle = RANDOM.nextDouble() * Math.PI * 2;
             double distance = current + 1 + RANDOM.nextInt(6);
             BlockPos column = new BlockPos(state.impactX + Math.cos(angle) * distance, 0,
@@ -122,5 +118,28 @@ final class ImpactEffects {
                 }
             }
         }
+    }
+
+    /** Remove uma coluna até a profundidade pedida e devolve quantos blocos mudaram. */
+    private static int carve(WorldServer world, IncursionState state, int x, int z, int depth, int lavaChance) {
+        BlockPos column = new BlockPos(x, 0, z);
+        if (!world.isBlockLoaded(column)) {
+            return 1;
+        }
+        int bottom = Math.max(5, state.impactY - depth);
+        int top = Math.min(world.getHeight(column).getY(), state.impactY + 48);
+        int changed = 1;
+        for (int y = top; y >= bottom; y--) {
+            BlockPos p = new BlockPos(x, y, z);
+            if (!world.isAirBlock(p) && world.getBlockState(p).getBlock() != Blocks.BEDROCK) {
+                world.setBlockState(p, Blocks.AIR.getDefaultState(), 2);
+                changed++;
+            }
+        }
+        if (top >= bottom && (lavaChance == 1 || RANDOM.nextInt(lavaChance) == 0)) {
+            world.setBlockState(new BlockPos(x, bottom - 1, z),
+                    (RANDOM.nextBoolean() ? Blocks.LAVA : Blocks.MAGMA).getDefaultState(), 2);
+        }
+        return changed;
     }
 }
