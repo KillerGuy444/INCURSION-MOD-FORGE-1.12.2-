@@ -18,6 +18,11 @@ public class ClientProxy extends CommonProxy {
     }
 
     @Override
+    public void strike(int x, int y, int z) {
+        Minecraft.getMinecraft().addScheduledTask(() -> ClientIncursion.strike(x, y, z));
+    }
+
+    @Override
     public void registerDimension(int id) {
         Minecraft.getMinecraft().addScheduledTask(() -> ModDimensions.register(id));
     }

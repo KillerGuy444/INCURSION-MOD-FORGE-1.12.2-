@@ -1,6 +1,7 @@
 package br.ara.incursion.server;
 
 import br.ara.incursion.config.IncursionConfig;
+import br.ara.incursion.config.VisualSettings;
 import br.ara.incursion.network.IncursionState;
 import br.ara.incursion.network.IncursionState.Phase;
 import br.ara.incursion.network.Network;
@@ -10,42 +11,34 @@ import br.ara.incursion.util.RealityCode;
 import br.ara.incursion.util.TimeParser;
 import br.ara.incursion.world.ModDimensions;
 import br.ara.incursion.world.RealityWorldProvider;
-import net.minecraft.entity.effect.EntityLightningBolt;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
-import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /** Autoridade do evento: só o servidor decide fases e tempos. */
 public class IncursionManager {
     private static MinecraftServer server;
     private static IncursionState state = new IncursionState();
-    private static final Map<UUID, Vec3d> anchors = new HashMap<>();
     private static final Set<Integer> registered = new HashSet<>();
     private static int tickCounter;
 
     public static void onServerStarting(MinecraftServer s) {
         server = s;
         state = new IncursionState();
-        anchors.clear();
         for (int dimension : RealityData.get(s).dimensions()) {
             ModDimensions.register(dimension);
             registered.add(dimension);
@@ -59,7 +52,6 @@ public class IncursionManager {
             }
         }
         registered.clear();
-        anchors.clear();
         state = new IncursionState();
         server = null;
     }
@@ -81,6 +73,7 @@ public class IncursionManager {
         state.codeB = codeB;
         state.totalTicks = state.remainingTicks = seconds * 20;
         state.cinematicTicks = IncursionConfig.get().cinematicSeconds * 20;
+        ImpactEffects.reset();
         refreshVisuals();
         broadcast();
     }
@@ -95,9 +88,37 @@ public class IncursionManager {
         }
     }
 
+    /** Pula para poucos segundos antes do planeta tocar o chão. */
     public static void force() {
-        if (state.phase == Phase.COUNTDOWN) {
-            beginCinematic();
+        if (state.phase == Phase.COUNTDOWN && state.visual != null) {
+            int target = state.visual.contactSeconds * 20 + 60;
+            if (state.remainingTicks > target) {
+                state.remainingTicks = target;
+                chooseImpact();
+                broadcast();
+            }
+        }
+    }
+
+    private static void chooseImpact() {
+        if (state.hasImpact) {
+            return;
+        }
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
+            WorldServer world = player.getServerWorld();
+            if (world.provider.isSurfaceWorld()) {
+                double az = Math.toRadians(state.visual.skyAzimuth);
+                BlockPos column = new BlockPos(player.posX - Math.sin(az) * state.visual.impactDistance, 0,
+                        player.posZ + Math.cos(az) * state.visual.impactDistance);
+                BlockPos ground = world.getHeight(column);
+                state.impactX = ground.getX();
+                state.impactY = ground.getY() > 0 ? ground.getY() : (int) player.posY;
+                state.impactZ = ground.getZ();
+                state.impactDim = player.dimension;
+                state.hasImpact = true;
+                broadcast();
+                return;
+            }
         }
     }
 
@@ -107,16 +128,7 @@ public class IncursionManager {
             setStorm(false);
         }
         state = new IncursionState();
-        anchors.clear();
-        broadcast();
-    }
-
-    private static void beginCinematic() {
-        state.phase = Phase.CINEMATIC;
-        state.remainingTicks = 0;
-        state.elapsedTicks = 0;
-        state.cinematicTicks = IncursionConfig.get().cinematicSeconds * 20;
-        anchors.clear();
+        ImpactEffects.reset();
         broadcast();
     }
 
@@ -140,7 +152,6 @@ public class IncursionManager {
         state.phase = Phase.OUTRO;
         broadcast();
         state = new IncursionState();
-        anchors.clear();
     }
 
     private static long day() {
@@ -205,22 +216,19 @@ public class IncursionManager {
         overworld.getWorldInfo().setThunderTime(on ? 6000 : 24000);
     }
 
-    /** Chuva, trovoada e raios apenas visuais (sem fogo nem dano). */
-    private static void storm() {
-        if (tickCounter % 20 == 0) {
-            setStorm(true);
+    private static void countdownEffects() {
+        VisualSettings v = state.visual;
+        if (state.remainingTicks <= Math.max(60, v.contactSeconds + 40) * 20) {
+            chooseImpact();
         }
-        Random random = new Random();
-        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
-            WorldServer world = player.getServerWorld();
-            if (world.provider.isSurfaceWorld() && random.nextInt(30) == 0) {
-                double angle = random.nextDouble() * Math.PI * 2;
-                double distance = 20 + random.nextInt(50);
-                int x = (int) Math.floor(player.posX + Math.cos(angle) * distance);
-                int z = (int) Math.floor(player.posZ + Math.sin(angle) * distance);
-                int y = world.getHeight(x, z);
-                world.addWeatherEffect(new EntityLightningBolt(world, x, y, z, true));
+        if (state.remainingTicks <= v.stormSeconds * 20) {
+            if (tickCounter % 20 == 0) {
+                setStorm(true);
             }
+            ImpactEffects.lightning(server, v.destroyTerrain);
+        }
+        if (v.destroyTerrain && state.hasImpact && state.remainingTicks <= v.contactSeconds * 20) {
+            ImpactEffects.crater(server.getWorld(state.impactDim), state, tickCounter);
         }
     }
 
@@ -243,38 +251,17 @@ public class IncursionManager {
         tickCounter++;
         if (state.phase == Phase.COUNTDOWN) {
             if (--state.remainingTicks <= 0) {
-                beginCinematic();
-            } else {
-                if (state.visual != null && state.remainingTicks <= state.visual.stormSeconds * 20) {
-                    storm();
-                }
-                if (tickCounter % 20 == 0) {
-                    broadcast();
-                }
-            }
-        } else if (state.phase == Phase.CINEMATIC) {
-            holdPlayers();
-            if (++state.elapsedTicks >= state.cinematicTicks) {
                 finish();
-            } else if (tickCounter % 20 == 0) {
+                return;
+            }
+            countdownEffects();
+            if (tickCounter % 20 == 0) {
                 broadcast();
             }
         } else if (tickCounter % 20 == 0) {
             checkAuto();
             if (IncursionConfig.get().oldRealityIsDestroyed) {
                 rescueFromOldReality();
-            }
-        }
-    }
-
-    /** Trava X e Z; a queda continua para ninguém ficar suspenso no ar. */
-    private static void holdPlayers() {
-        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
-            Vec3d anchor = anchors.computeIfAbsent(player.getUniqueID(), id -> player.getPositionVector());
-            double dx = player.posX - anchor.x, dz = player.posZ - anchor.z;
-            if (dx * dx + dz * dz > 0.04 || player.posY > anchor.y + 1.5) {
-                player.connection.setPlayerLocation(anchor.x, Math.min(player.posY, anchor.y), anchor.z,
-                        player.rotationYaw, player.rotationPitch);
             }
         }
     }
@@ -337,28 +324,17 @@ public class IncursionManager {
         }
     }
 
+    /** Ninguém vê tela de morte por causa do evento. */
     @SubscribeEvent
     public void onAttack(LivingAttackEvent event) {
-        if (frozen() && event.getEntityLiving() instanceof EntityPlayerMP) {
+        if (server == null || state.phase != Phase.COUNTDOWN || state.visual == null
+                || !(event.getEntityLiving() instanceof EntityPlayerMP)) {
+            return;
+        }
+        boolean impact = state.remainingTicks <= state.visual.contactSeconds * 20;
+        boolean fire = state.remainingTicks <= state.visual.stormSeconds * 20 && event.getSource().isFireDamage();
+        if (impact || fire) {
             event.setCanceled(true);
         }
-    }
-
-    @SubscribeEvent
-    public void onBreak(BlockEvent.BreakEvent event) {
-        if (frozen()) {
-            event.setCanceled(true);
-        }
-    }
-
-    @SubscribeEvent
-    public void onInteract(PlayerInteractEvent event) {
-        if (frozen() && !event.getWorld().isRemote && event.isCancelable()) {
-            event.setCanceled(true);
-        }
-    }
-
-    private static boolean frozen() {
-        return server != null && state.phase == Phase.CINEMATIC;
     }
 }

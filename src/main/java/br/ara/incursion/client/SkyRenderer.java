@@ -1,8 +1,8 @@
 package br.ara.incursion.client;
 
-import br.ara.incursion.config.PlanetStyle;
 import br.ara.incursion.config.VisualSettings;
 import br.ara.incursion.network.IncursionState;
+import br.ara.incursion.util.PlanetPath;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.Tessellator;
@@ -23,13 +23,11 @@ final class SkyRenderer {
             return;
         }
         VisualSettings v = s.visual;
-        double distance = Math.max(32, mc.gameSettings.renderDistanceChunks * 16 * 0.95);
-        // o seu mundo é a primeira realidade: só a segunda aparece no céu, vindo na direção dele
-        // cresce devagar no começo e dispara na reta final
-        double q = ClientIncursion.progress(partialTicks);
-        double growth = 0.3 * q + 0.7 * q * q * q;
-        double size = lerp(v.skyStartSize, v.skyFinalSize, growth);
-        double elevation = lerp(v.skyElevation, Math.max(v.skyElevation, 52), growth);
+        double distance = Math.max(64, mc.gameSettings.renderDistanceChunks * 16);
+        // posição do jogador interpolada: é a origem do desenho do mundo
+        double px = viewer.lastTickPosX + (viewer.posX - viewer.lastTickPosX) * partialTicks;
+        double py = viewer.lastTickPosY + (viewer.posY - viewer.lastTickPosY) * partialTicks;
+        double pz = viewer.lastTickPosZ + (viewer.posZ - viewer.lastTickPosZ) * partialTicks;
 
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, viewer.getEyeHeight(), 0);
@@ -44,7 +42,9 @@ final class SkyRenderer {
             redSky(PlanetMesh.rgb(v.stormSkyColor), 0.8F * storm, distance * 1.04);
         }
 
-        draw(s.styleB, v.skyAzimuth, elevation, distance, size, time);
+        planet(s, viewer, px, py, pz, distance * 1.3, partialTicks, time);
+        GlStateManager.translate(0, -viewer.getEyeHeight(), 0);
+        ClientEffects.render(px, py, pz, partialTicks);
 
         GlStateManager.popMatrix();
     }
@@ -75,25 +75,36 @@ final class SkyRenderer {
         PlanetMesh.restore();
     }
 
-    private static void draw(PlanetStyle style, double azimuth, double elevation, double distance,
-                             double angularRadius, double time) {
-        double az = Math.toRadians(azimuth), el = Math.toRadians(elevation);
-        // azimute no padrão do Minecraft: 0 = sul, 180 = norte
-        double x = -Math.sin(az) * Math.cos(el) * distance;
-        double y = Math.sin(el) * distance;
-        double z = Math.cos(az) * Math.cos(el) * distance;
-        double r = distance * Math.sin(Math.toRadians(Math.min(65, angularRadius * style.sizeMultiplier)));
-        // recua o centro para a esfera caber dentro do plano de corte
-        double pull = distance / (distance + r);
-        x *= pull;
-        y *= pull;
-        z *= pull;
-        r *= pull;
-        PlanetMesh.planet(style, x, y, z, r, time * 0.004 * style.rotationSpeed, 0);
-        PlanetMesh.atmosphere(style, x, y, z, r, 0, 0, 0, 0.9F);
-    }
+    /** O planeta é um objeto do mundo: desce até o ponto de impacto e afunda nele. */
+    private static void planet(IncursionState s, Entity viewer, double px, double py, double pz,
+                               double limit, float partialTicks, double time) {
+        VisualSettings v = s.visual;
+        double az = Math.toRadians(v.skyAzimuth), el = Math.toRadians(v.skyElevation);
+        double dirX = -Math.sin(az), dirZ = Math.cos(az);
+        boolean fixed = s.hasImpact && viewer.dimension == s.impactDim;
+        double ix = fixed ? s.impactX : px + dirX * v.impactDistance;
+        double iy = fixed ? s.impactY : py;
+        double iz = fixed ? s.impactZ : pz + dirZ * v.impactDistance;
 
-    private static double lerp(double a, double b, double t) {
-        return a + (b - a) * t;
+        double left = s.remainingTicks - partialTicks;
+        double contact = v.contactSeconds * 20;
+        double radius = v.planetRadius * s.styleB.sizeMultiplier;
+        double away = PlanetPath.distance(left, s.totalTicks, contact);
+        double sink = PlanetPath.sink(left, contact, v.planetRadius);
+
+        // tudo relativo aos olhos da câmera
+        double x = ix + dirX * Math.cos(el) * away - px;
+        double y = iy + radius - sink + Math.sin(el) * away - (py + viewer.getEyeHeight());
+        double z = iz + dirZ * Math.cos(el) * away - pz;
+        // longe demais para o jogo desenhar: aproxima e encolhe, mantendo o tamanho na tela
+        double k = Math.min(1, limit / (Math.sqrt(x * x + y * y + z * z) + radius));
+        x *= k;
+        y *= k;
+        z *= k;
+        radius *= k;
+        PlanetMesh.planet(s.styleB, x, y, z, radius, time * 0.0015 * s.styleB.rotationSpeed);
+        if (Math.sqrt(x * x + y * y + z * z) > radius * 1.2) {
+            PlanetMesh.atmosphere(s.styleB, x, y, z, radius, 0, 0, 0, 0.9F);
+        }
     }
 }

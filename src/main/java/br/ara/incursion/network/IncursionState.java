@@ -14,6 +14,8 @@ public class IncursionState {
     public int remainingTicks;
     public int cinematicTicks;
     public int elapsedTicks;
+    public boolean hasImpact;
+    public int impactX, impactY, impactZ, impactDim;
     public PlanetStyle styleA;
     public PlanetStyle styleB;
     public VisualSettings visual;

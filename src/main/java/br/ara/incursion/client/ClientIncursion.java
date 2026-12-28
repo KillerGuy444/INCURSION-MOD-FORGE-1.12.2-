@@ -48,13 +48,13 @@ public class ClientIncursion {
 
     /** Começa o trecho de modo que ele termine no instante da colisão. */
     private static void tickMusic(Minecraft mc) {
-        if ((state.phase != Phase.COUNTDOWN && state.phase != Phase.CINEMATIC) || state.visual == null) {
+        if (state.phase != Phase.COUNTDOWN || state.visual == null) {
             stopMusic();
             musicDone = false;
             return;
         }
-        int impact = (int) (state.cinematicTicks * 0.6);
-        int left = state.phase == Phase.COUNTDOWN ? state.remainingTicks + impact : impact - state.elapsedTicks;
+        // o trecho termina no instante em que o planeta toca o chão
+        int left = state.remainingTicks - state.visual.contactSeconds * 20;
         if (left <= 0) {
             stopMusic();
         } else if (!musicDone && left <= state.visual.musicSeconds * 20) {
@@ -87,9 +87,9 @@ public class ClientIncursion {
     }
 
     public static void apply(IncursionState incoming) {
-        Minecraft mc = Minecraft.getMinecraft();
         Phase old = state.phase;
         if (incoming.phase == Phase.OUTRO) {
+            ClientEffects.clear();
             outroTicks = OUTRO_LENGTH;
             state = incoming;
             return;
@@ -102,13 +102,14 @@ public class ClientIncursion {
         if (old != incoming.phase) {
             if (incoming.phase == Phase.COUNTDOWN) {
                 sound(SoundEvents.ENTITY_WITHER_SPAWN, 0.6F);
-            } else if (incoming.phase == Phase.CINEMATIC) {
-                sound(SoundEvents.ENTITY_ENDERDRAGON_GROWL, 0.5F);
-                mc.displayGuiScreen(new CinematicScreen());
             } else if (incoming.phase == Phase.IDLE) {
-                closeScreen();
+                ClientEffects.clear();
             }
         }
+    }
+
+    public static void strike(int x, int y, int z) {
+        ClientEffects.strike(x, y, z);
     }
 
     /** 0 no início da contagem, 1 no zero. */
@@ -118,13 +119,6 @@ public class ClientIncursion {
         }
         double done = state.totalTicks - state.remainingTicks + partialTicks;
         return Math.max(0, Math.min(1, done / state.totalTicks));
-    }
-
-    private static void closeScreen() {
-        Minecraft mc = Minecraft.getMinecraft();
-        if (mc.currentScreen instanceof CinematicScreen) {
-            mc.displayGuiScreen(null);
-        }
     }
 
     private static void sound(SoundEvent sound, float pitch) {
@@ -149,34 +143,11 @@ public class ClientIncursion {
             if (clientTicks % Math.max(1, interval) == 0) {
                 sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.5F + (float) p * 0.4F);
             }
-        } else if (state.phase == Phase.CINEMATIC) {
-            state.elapsedTicks++;
-            int impact = (int) (state.cinematicTicks * 0.6);
-            if (state.elapsedTicks == impact / 2) {
-                sound(SoundEvents.BLOCK_PORTAL_TRIGGER, 0.6F);
-            }
-            if (state.elapsedTicks == impact) {
-                sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5F);
-                sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.5F);
-            }
-            if (state.elapsedTicks == impact + 12 || state.elapsedTicks == impact + 30) {
-                sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.7F);
-            }
-            keepScreen(mc);
+            ClientEffects.tick(state);
         } else if (state.phase == Phase.OUTRO) {
             if (--outroTicks <= 0) {
                 state = new IncursionState();
-                closeScreen();
-            } else {
-                keepScreen(mc);
             }
-        }
-    }
-
-    /** A troca de dimensão fecha telas; a cena é reaberta. */
-    private static void keepScreen(Minecraft mc) {
-        if (!(mc.currentScreen instanceof CinematicScreen)) {
-            mc.displayGuiScreen(new CinematicScreen());
         }
     }
 
@@ -207,7 +178,9 @@ public class ClientIncursion {
         }
         // tremores só na segunda metade, cada vez mais fortes
         double k = Math.max(0, progress(0) - 0.5) * 2;
-        float amount = (float) (k * k * state.visual.cameraShake);
+        double contact = state.visual.contactSeconds * 20;
+        double hit = state.remainingTicks <= contact ? 1.5 + 2 * (1 - state.remainingTicks / contact) : 0;
+        float amount = (float) ((k * k + hit) * state.visual.cameraShake);
         double time = clientTicks + event.getRenderPartialTicks();
         event.setYaw(event.getYaw() + (float) Math.sin(time * 2.3) * amount);
         event.setPitch(event.getPitch() + (float) Math.sin(time * 3.1) * amount * 0.7F);
@@ -216,13 +189,23 @@ public class ClientIncursion {
 
     @SubscribeEvent
     public void onHud(RenderGameOverlayEvent.Post event) {
-        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL || state.phase != Phase.COUNTDOWN
-                || state.visual == null) {
+        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL || state.visual == null
+                || (state.phase != Phase.COUNTDOWN && state.phase != Phase.OUTRO)) {
             return;
         }
         Minecraft mc = Minecraft.getMinecraft();
         ScaledResolution res = new ScaledResolution(mc);
         int width = res.getScaledWidth();
+        // clarão: cobre o último segundo e meio e a troca de mundo
+        float flash = state.phase == Phase.OUTRO ? Math.min(1, outroTicks * 1.5F / OUTRO_LENGTH)
+                : Math.max(0, 1 - state.remainingTicks / 30F);
+        if (flash > 0.02F) {
+            Gui.drawRect(0, 0, width, res.getScaledHeight(), (int) (flash * 255) << 24 | 0xFFF4E0);
+        }
+        if (state.phase == Phase.OUTRO) {
+            GlStateManager.color(1, 1, 1, 1);
+            return;
+        }
         int tint = (int) (progress(0) * state.visual.screenTintStrength * 255);
         if (tint > 3) {
             Gui.drawRect(0, 0, width, res.getScaledHeight(),
@@ -258,6 +241,7 @@ public class ClientIncursion {
             outroTicks = 0;
             stopMusic();
             musicDone = false;
+            ClientEffects.clear();
         });
     }
 }

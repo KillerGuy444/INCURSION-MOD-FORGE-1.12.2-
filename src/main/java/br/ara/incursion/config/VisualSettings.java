@@ -23,6 +23,13 @@ public class VisualSettings {
     /** Duração exata do seu trecho de música: ela começa este tempo antes do impacto. */
     public float musicSeconds = 40F;
     public float musicVolume = 0.5F;
+    /** O planeta toca o chão quando faltarem estes segundos. */
+    public int contactSeconds = 20;
+    public float planetRadius = 56F;
+    /** Distância do ponto de impacto até o jogador, em blocos. */
+    public int impactDistance = 90;
+    /** false = sem cratera, lava nem fogo. */
+    public boolean destroyTerrain = true;
 
     public String skyTintColor = "#5A1030";
     public float skyTintStrength = 0.65F;

@@ -8,4 +8,6 @@ public class CommonProxy {
     public void handleState(IncursionState state) {}
 
     public void registerDimension(int id) {}
+
+    public void strike(int x, int y, int z) {}
 }

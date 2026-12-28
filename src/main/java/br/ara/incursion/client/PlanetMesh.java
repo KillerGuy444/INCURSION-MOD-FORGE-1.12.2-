@@ -5,15 +5,20 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.texture.TextureUtil;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.util.ResourceLocation;
 import org.lwjgl.opengl.GL11;
 
-import java.util.Random;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 /** Esferas texturizadas, atmosfera e fragmentação dos planetas. */
 final class PlanetMesh {
-    private static final int LON = 48, LAT = 24, PATCH = 4;
+    private static final int LON = 48, LAT = 24, RLON = 128, RLAT = 64;
 
     private PlanetMesh() {}
 
@@ -32,10 +37,73 @@ final class PlanetMesh {
         return new double[]{Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon)};
     }
 
-    /**
-     * @param shatter 0 = planeta inteiro; acima disso, os pedaços se afastam.
-     */
-    static void planet(PlanetStyle style, double cx, double cy, double cz, double r, double spin, double shatter) {
+    private static final Map<String, Relief> CACHE = new HashMap<>();
+
+    /** Montanhas e vales tirados do brilho da textura. */
+    private static final class Relief {
+        final double[][] height = new double[RLON + 1][RLAT + 1];
+        final double[][][] normals = new double[RLON + 1][RLAT + 1][];
+    }
+
+    private static double[] point(double[][] height, int i, int j) {
+        int wi = Math.floorMod(i, RLON);
+        int cj = Math.max(0, Math.min(RLAT, j));
+        double lat = Math.PI * cj / RLAT - Math.PI / 2;
+        double lon = 2 * Math.PI * wi / RLON;
+        double r = height[wi][cj];
+        return new double[]{Math.cos(lat) * Math.cos(lon) * r, Math.sin(lat) * r, -Math.cos(lat) * Math.sin(lon) * r};
+    }
+
+    private static Relief relief(String texture) {
+        Relief cached = CACHE.get(texture);
+        if (cached != null) {
+            return cached;
+        }
+        BufferedImage image = null;
+        try (InputStream in = Minecraft.getMinecraft().getResourceManager()
+                .getResource(new ResourceLocation(texture)).getInputStream()) {
+            image = TextureUtil.readBufferedImage(in);
+        } catch (IOException e) {
+            System.err.println("[Incursion] Textura não encontrada: " + texture);
+        }
+        Relief relief = new Relief();
+        for (int i = 0; i <= RLON; i++) {
+            for (int j = 0; j <= RLAT; j++) {
+                double light = 0;
+                if (image != null && j > 0 && j < RLAT) {
+                    int x = (i % RLON) * image.getWidth() / RLON;
+                    int y = (RLAT - j) * (image.getHeight() - 1) / RLAT;
+                    int c = image.getRGB(x, y);
+                    light = ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 765.0;
+                }
+                relief.height[i][j] = 1 + 0.11 * light;
+            }
+        }
+        for (int i = 0; i <= RLON; i++) {
+            for (int j = 0; j <= RLAT; j++) {
+                double[] e = point(relief.height, i + 1, j), w = point(relief.height, i - 1, j);
+                double[] n = point(relief.height, i, j + 1), so = point(relief.height, i, j - 1);
+                double ax = e[0] - w[0], ay = e[1] - w[1], az = e[2] - w[2];
+                double bx = n[0] - so[0], by = n[1] - so[1], bz = n[2] - so[2];
+                double x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
+                double length = Math.sqrt(x * x + y * y + z * z);
+                double[] radial = point(relief.height, i, j);
+                if (length < 1e-6 || j == 0 || j == RLAT) {
+                    x = radial[0];
+                    y = radial[1];
+                    z = radial[2];
+                    length = Math.sqrt(x * x + y * y + z * z);
+                }
+                double sign = x * radial[0] + y * radial[1] + z * radial[2] < 0 ? -1 : 1;
+                relief.normals[i][j] = new double[]{sign * x / length, sign * y / length, sign * z / length};
+            }
+        }
+        CACHE.put(texture, relief);
+        return relief;
+    }
+
+    static void planet(PlanetStyle style, double cx, double cy, double cz, double r, double spin) {
+        Relief relief = relief(style.texture);
         Minecraft.getMinecraft().getTextureManager().bindTexture(new ResourceLocation(style.texture));
         GlStateManager.enableTexture2D();
         GlStateManager.disableBlend();
@@ -44,34 +112,23 @@ final class PlanetMesh {
         GlStateManager.depthMask(true);
         GlStateManager.shadeModel(GL11.GL_SMOOTH);
         GlStateManager.color(1, 1, 1, 1);
+        double cos = Math.cos(spin), sin = Math.sin(spin);
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buffer = tess.getBuffer();
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
-        Random random = new Random(style.texture.hashCode());
-        for (int pj = 0; pj < LAT; pj += PATCH) {
-            for (int pi = 0; pi < LON; pi += PATCH) {
-                double[] dir = normal(pi + PATCH / 2, pj + PATCH / 2, spin);
-                double speed = r * shatter * (0.8 + random.nextDouble() * 2.4);
-                double shrink = 1.0 / (1.0 + shatter * (0.3 + random.nextDouble()));
-                for (int j = pj; j < pj + PATCH; j++) {
-                    for (int i = pi; i < pi + PATCH; i++) {
-                        int[][] corners = {{i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1}};
-                        for (int[] k : corners) {
-                            double[] n = normal(k[0], k[1], spin);
-                            // cada pedaço encolhe em torno do próprio centro enquanto voa
-                            double x = dir[0] + (n[0] - dir[0]) * shrink;
-                            double y = dir[1] + (n[1] - dir[1]) * shrink;
-                            double z = dir[2] + (n[2] - dir[2]) * shrink;
-                            float light = (float) (0.22 + 0.85 * Math.max(0, n[0] * -0.35 + n[1] * 0.55 + n[2] * 0.75));
-                            light = Math.min(1, light);
-                            float heat = (float) Math.min(1, shatter * 1.5);
-                            buffer.pos(cx + x * r + dir[0] * speed, cy + y * r + dir[1] * speed, cz + z * r + dir[2] * speed)
-                                    .tex((double) k[0] / LON, 1.0 - (double) k[1] / LAT)
-                                    .color(light + (1 - light) * heat, light * (1 - 0.45F * heat),
-                                            light * (1 - 0.7F * heat), 1F)
-                                    .endVertex();
-                        }
-                    }
+        for (int j = 0; j < RLAT; j++) {
+            for (int i = 0; i < RLON; i++) {
+                int[][] corners = {{i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1}};
+                for (int[] k : corners) {
+                    double[] p = point(relief.height, k[0], k[1]);
+                    double[] n = relief.normals[k[0]][k[1]];
+                    double nx = n[0] * cos + n[2] * sin, nz = -n[0] * sin + n[2] * cos;
+                    double diffuse = Math.max(0, nx * -0.45 + n[1] * 0.5 + nz * 0.74);
+                    float light = (float) Math.min(1, 0.18 + 0.95 * diffuse);
+                    buffer.pos(cx + (p[0] * cos + p[2] * sin) * r, cy + p[1] * r, cz + (-p[0] * sin + p[2] * cos) * r)
+                            .tex((double) k[0] / RLON, 1.0 - (double) k[1] / RLAT)
+                            .color(light, light, light, 1F)
+                            .endVertex();
                 }
             }
         }
@@ -86,7 +143,7 @@ final class PlanetMesh {
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buffer = tess.getBuffer();
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        double outer = r * 1.08;
+        double outer = r * 1.14;
         for (int j = 0; j < LAT; j++) {
             for (int i = 0; i < LON; i++) {
                 int[][] corners = {{i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1}};
@@ -97,25 +154,6 @@ final class PlanetMesh {
                     double facing = (n[0] * vx + n[1] * vy + n[2] * vz) / Math.sqrt(vx * vx + vy * vy + vz * vz);
                     float alpha = facing <= 0 ? 0 : (float) Math.pow(1 - facing, 2) * strength;
                     buffer.pos(x, y, z).color(c[0], c[1], c[2], alpha).endVertex();
-                }
-            }
-        }
-        tess.draw();
-        restore();
-    }
-
-    /** Esfera lisa e luminosa (bola de fogo). */
-    static void glow(double cx, double cy, double cz, double r, float[] c, float alpha) {
-        additive();
-        Tessellator tess = Tessellator.getInstance();
-        BufferBuilder buffer = tess.getBuffer();
-        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        for (int j = 0; j < LAT; j++) {
-            for (int i = 0; i < LON; i++) {
-                int[][] corners = {{i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1}};
-                for (int[] k : corners) {
-                    double[] n = normal(k[0], k[1], 0);
-                    buffer.pos(cx + n[0] * r, cy + n[1] * r, cz + n[2] * r).color(c[0], c[1], c[2], alpha).endVertex();
                 }
             }
         }
