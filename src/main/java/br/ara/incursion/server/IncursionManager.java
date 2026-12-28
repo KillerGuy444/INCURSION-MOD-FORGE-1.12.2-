@@ -6,12 +6,15 @@ import br.ara.incursion.network.IncursionState.Phase;
 import br.ara.incursion.network.Network;
 import br.ara.incursion.network.PacketRegisterDimension;
 import br.ara.incursion.network.PacketState;
+import br.ara.incursion.util.RealityCode;
+import br.ara.incursion.util.TimeParser;
 import br.ara.incursion.world.ModDimensions;
 import br.ara.incursion.world.RealityWorldProvider;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.math.Vec3d;
+import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -24,6 +27,8 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Random;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -95,6 +100,7 @@ public class IncursionManager {
     }
 
     public static void cancel() {
+        resetAuto();
         state = new IncursionState();
         anchors.clear();
         broadcast();
@@ -115,8 +121,10 @@ public class IncursionManager {
         data.current = target;
         data.prepared = 0;
         data.epoch++;
+        data.currentCode = state.codeB;
         data.markDirty();
         morning();
+        resetAuto();
 
         for (EntityPlayerMP player : new ArrayList<>(server.getPlayerList().getPlayers())) {
             // Quem está morto é levado depois, no respawn.
@@ -128,6 +136,59 @@ public class IncursionManager {
         broadcast();
         state = new IncursionState();
         anchors.clear();
+    }
+
+    private static long day() {
+        return server.getWorld(0).getWorldTime() / 24000L;
+    }
+
+    /** Recomeça a contagem de dias e sorteia o próximo intervalo. */
+    private static void resetAuto() {
+        RealityData data = RealityData.get(server);
+        int[] options = IncursionConfig.get().autoDays;
+        int wait = options == null || options.length == 0 ? 3 : options[new Random().nextInt(options.length)];
+        data.autoWaitDays = Math.max(1, wait);
+        data.autoStartDay = day();
+        data.markDirty();
+    }
+
+    /** Dias que faltam, ou -1 se a incursão automática está desligada. */
+    public static long daysUntilAuto() {
+        if (!IncursionConfig.get().autoIncursion) {
+            return -1;
+        }
+        RealityData data = RealityData.get(server);
+        // primeira vez, ou o relógio foi voltado com /time set
+        if (data.autoWaitDays <= 0 || day() < data.autoStartDay) {
+            resetAuto();
+        }
+        return Math.max(0, data.autoStartDay + data.autoWaitDays - day());
+    }
+
+    private static void checkAuto() {
+        if (server.getPlayerList().getPlayers().isEmpty() || daysUntilAuto() != 0) {
+            return;
+        }
+        IncursionConfig config = IncursionConfig.get();
+        try {
+            String saved = RealityData.get(server).currentCode;
+            String mine = saved.isEmpty() ? RealityCode.display(config.defaultRealityA) : saved;
+            List<String> others = new ArrayList<>();
+            for (String key : config.realities.keySet()) {
+                String code = RealityCode.display(key);
+                if (!code.equalsIgnoreCase(mine)) {
+                    others.add(code);
+                }
+            }
+            String invader = others.isEmpty() ? RealityCode.display(config.defaultRealityB)
+                    : others.get(new Random().nextInt(others.size()));
+            start(mine, invader, TimeParser.parseSeconds(config.autoDuration));
+            server.getPlayerList().sendMessage(
+                    new TextComponentString("Incursão detectada: " + invader + " se aproxima!"));
+        } catch (IllegalArgumentException e) {
+            System.err.println("[Incursion] Automática não iniciada: " + e.getMessage());
+            resetAuto();
+        }
     }
 
     private static void morning() {
@@ -160,8 +221,11 @@ public class IncursionManager {
             } else if (tickCounter % 20 == 0) {
                 broadcast();
             }
-        } else if (tickCounter % 20 == 0 && IncursionConfig.get().oldRealityIsDestroyed) {
-            rescueFromOldReality();
+        } else if (tickCounter % 20 == 0) {
+            checkAuto();
+            if (IncursionConfig.get().oldRealityIsDestroyed) {
+                rescueFromOldReality();
+            }
         }
     }
 

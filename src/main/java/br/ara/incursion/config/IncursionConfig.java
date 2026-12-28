@@ -17,6 +17,10 @@ public class IncursionConfig {
     public String defaultRealityB = "L0021";
     public String defaultDuration = "5m";
     public int cinematicSeconds = 16;
+    public boolean autoIncursion = true;
+    /** A cada ciclo um destes valores é sorteado. Use só um, ex.: [3], para intervalo fixo. */
+    public int[] autoDays = {3, 6, 9, 12};
+    public String autoDuration = "5m";
     public boolean wipeEnderChest = true;
     public boolean oldRealityIsDestroyed = true;
     public boolean transferLateJoiners = true;

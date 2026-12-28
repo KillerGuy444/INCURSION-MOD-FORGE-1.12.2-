@@ -19,6 +19,11 @@ public class RealityData extends WorldSavedData {
     public int current;
     /** Dimensão criada para uma incursão ainda não concluída (0 = nenhuma). */
     public int prepared;
+    /** Código da realidade em que os jogadores estão ("" = a padrão). */
+    public String currentCode = "";
+    /** Dia em que a contagem automática começou e quantos dias ela dura (0 = não iniciada). */
+    public long autoStartDay;
+    public int autoWaitDays;
     private final Map<Integer, BlockPos> spawns = new HashMap<>();
 
     public RealityData(String name) {
@@ -53,6 +58,9 @@ public class RealityData extends WorldSavedData {
         epoch = nbt.getInteger("epoch");
         current = nbt.getInteger("current");
         prepared = nbt.getInteger("prepared");
+        currentCode = nbt.getString("currentCode");
+        autoStartDay = nbt.getLong("autoStartDay");
+        autoWaitDays = nbt.getInteger("autoWaitDays");
         spawns.clear();
         NBTTagCompound list = nbt.getCompoundTag("spawns");
         for (String key : list.getKeySet()) {
@@ -65,6 +73,9 @@ public class RealityData extends WorldSavedData {
         nbt.setInteger("epoch", epoch);
         nbt.setInteger("current", current);
         nbt.setInteger("prepared", prepared);
+        nbt.setString("currentCode", currentCode);
+        nbt.setLong("autoStartDay", autoStartDay);
+        nbt.setInteger("autoWaitDays", autoWaitDays);
         NBTTagCompound list = new NBTTagCompound();
         for (Map.Entry<Integer, BlockPos> e : spawns.entrySet()) {
             list.setLong(String.valueOf(e.getKey()), e.getValue().toLong());

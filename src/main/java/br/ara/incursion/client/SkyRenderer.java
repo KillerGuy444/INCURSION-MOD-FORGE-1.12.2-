@@ -19,10 +19,13 @@ final class SkyRenderer {
             return;
         }
         VisualSettings v = s.visual;
-        double p = Math.pow(ClientIncursion.progress(partialTicks), 1.3);
         double distance = Math.max(32, mc.gameSettings.renderDistanceChunks * 16 * 0.95);
         // o seu mundo é a primeira realidade: só a segunda aparece no céu, vindo na direção dele
-        double size = lerp(v.skyStartSize, v.skyEndSize * 2.2, p);
+        // cresce devagar no começo e dispara na reta final
+        double q = ClientIncursion.progress(partialTicks);
+        double growth = 0.3 * q + 0.7 * q * q * q;
+        double size = lerp(v.skyStartSize, v.skyFinalSize, growth);
+        double elevation = lerp(v.skyElevation, Math.max(v.skyElevation, 52), growth);
 
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, viewer.getEyeHeight(), 0);
@@ -32,7 +35,7 @@ final class SkyRenderer {
         GlStateManager.disableTexture2D();
         OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
 
-        draw(s.styleB, v.skyAzimuth, v.skyElevation, distance, size, time);
+        draw(s.styleB, v.skyAzimuth, elevation, distance, size, time);
 
         GlStateManager.popMatrix();
     }
@@ -44,7 +47,7 @@ final class SkyRenderer {
         double x = -Math.sin(az) * Math.cos(el) * distance;
         double y = Math.sin(el) * distance;
         double z = Math.cos(az) * Math.cos(el) * distance;
-        double r = distance * Math.sin(Math.toRadians(angularRadius * style.sizeMultiplier));
+        double r = distance * Math.sin(Math.toRadians(Math.min(65, angularRadius * style.sizeMultiplier)));
         // recua o centro para a esfera caber dentro do plano de corte
         double pull = distance / (distance + r);
         x *= pull;

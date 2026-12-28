@@ -14,6 +14,8 @@ public class VisualSettings {
     public float skyEndSeparation = 44F;
     public float skyStartSize = 5F;
     public float skyEndSize = 14F;
+    /** Tamanho do planeta invasor no zero, em graus (máximo 65). */
+    public float skyFinalSize = 65F;
 
     public String skyTintColor = "#5A1030";
     public float skyTintStrength = 0.65F;
