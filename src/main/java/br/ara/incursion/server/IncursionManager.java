@@ -93,36 +93,20 @@ public class IncursionManager {
     }
 
     /** Pula para poucos segundos antes do planeta tocar o chão. */
-    /** Pula para 5 segundos antes da chegada do planeta. */
+    /** Pula para 5 segundos antes do impacto. */
     public static void force() {
-        if (state.phase == Phase.COUNTDOWN) {
-            int target = (int) PlanetPath.nominal(state.totalTicks) + 100;
-            if (state.remainingTicks > target) {
-                state.remainingTicks = target;
-                broadcast();
-            }
+        if (state.phase == Phase.COUNTDOWN && state.remainingTicks > 100) {
+            state.remainingTicks = 100;
+            broadcast();
         }
     }
 
-    /** O ponto de impacto é fixado uma única vez, no começo. */
     private static void chooseImpact() {
-        if (state.hasImpact) {
-            return;
-        }
-        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
-            WorldServer world = player.getServerWorld();
-            if (world.provider.isSurfaceWorld()) {
-                double az = Math.toRadians(state.visual.spaceAzimuth);
-                BlockPos column = new BlockPos(player.posX - Math.sin(az) * state.visual.invaderOffset, 0,
-                        player.posZ + Math.cos(az) * state.visual.invaderOffset);
-                BlockPos ground = world.getHeight(column);
-                state.impactX = ground.getX();
-                state.impactY = ground.getY() > 0 ? ground.getY() : (int) player.posY;
-                state.impactZ = ground.getZ();
-                state.impactDim = player.dimension;
-                state.hasImpact = true;
+        if (!state.hasImpact) {
+            anchor(true);
+            copyAnchor(state);
+            if (state.hasImpact) {
                 broadcast();
-                return;
             }
         }
     }
@@ -171,6 +155,7 @@ public class IncursionManager {
         data.cycleTicks = 0;
         data.appeared = false;
         data.invader = "";
+        data.anchored = false;
         data.markDirty();
     }
 
@@ -192,16 +177,58 @@ public class IncursionManager {
                 : others.get(new Random().nextInt(others.size()));
     }
 
+    /** Fixa no chão o ponto que o planeta vai atingir, a nordeste do jogador. */
+    private static void anchor(boolean force) {
+        RealityData data = RealityData.get(server);
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
+            WorldServer world = player.getServerWorld();
+            if (!world.provider.isSurfaceWorld()) {
+                continue;
+            }
+            double dx = data.anchorX - player.posX, dz = data.anchorZ - player.posZ;
+            // só muda se o jogador for muito longe; perto disso o planeta fica parado no mundo
+            if (!force && data.anchored && data.anchorDim == player.dimension && dx * dx + dz * dz < 600 * 600) {
+                return;
+            }
+            double az = Math.toRadians(IncursionConfig.get().visual.spaceAzimuth);
+            double offset = IncursionConfig.get().visual.invaderOffset;
+            BlockPos column = new BlockPos(player.posX - Math.sin(az) * offset, 0,
+                    player.posZ + Math.cos(az) * offset);
+            int ground = world.isBlockLoaded(column) ? world.getHeight(column).getY() : 0;
+            data.anchorX = column.getX();
+            data.anchorY = ground > 0 ? ground : (int) player.posY;
+            data.anchorZ = column.getZ();
+            data.anchorDim = player.dimension;
+            data.anchored = true;
+            data.markDirty();
+            return;
+        }
+    }
+
+    private static void copyAnchor(IncursionState s) {
+        RealityData data = RealityData.get(server);
+        s.hasImpact = data.anchored;
+        s.impactX = data.anchorX;
+        s.impactY = data.anchorY;
+        s.impactZ = data.anchorZ;
+        s.impactDim = data.anchorDim;
+    }
+
     /** Estado "o planeta está no céu", enviado enquanto a contagem não começa. */
     private static IncursionState loomingState(int arrival) {
         RealityData data = RealityData.get(server);
         IncursionConfig config = IncursionConfig.get();
+        anchor(false);
         IncursionState s = new IncursionState();
         s.looming = true;
         s.arrivalTicks = arrival;
         s.visual = config.visual;
         s.codeB = data.invader;
         s.styleB = config.styleFor(data.invader);
+        long appearAt = Math.max(5, config.autoAppearSeconds) * 20L;
+        s.loomProgress = (float) Math.max(0, Math.min(1,
+                (data.cycleTicks - appearAt) / (Math.max(1, data.autoWaitDays) * 24000.0)));
+        copyAnchor(s);
         return s;
     }
 
@@ -220,7 +247,15 @@ public class IncursionManager {
         if (data.autoWaitDays <= 0) {
             resetAuto();
         }
-        data.cycleTicks++;
+        // antes do surgimento conta o tempo jogado; depois, o tempo do jogo (inclui /time add e sono)
+        WorldServer overworld = server.getWorld(0);
+        long now = overworld.getWorldTime();
+        long passed = 1;
+        if (data.appeared && data.lastWorldTime > 0 && overworld.getGameRules().getBoolean("doDaylightCycle")) {
+            passed = Math.max(0, now - data.lastWorldTime);
+        }
+        data.lastWorldTime = now;
+        data.cycleTicks += passed;
         if (tickCounter % 20 == 0) {
             data.markDirty();
         }
@@ -229,9 +264,11 @@ public class IncursionManager {
             if (!data.appeared) {
                 if (data.cycleTicks >= appearAt) {
                     data.appeared = true;
+                    data.cycleTicks = appearAt;
+                    anchor(true);
                     data.invader = pickInvader();
                     data.markDirty();
-                    Network.CHANNEL.sendToAll(new PacketState(loomingState(160)));
+                    Network.CHANNEL.sendToAll(new PacketState(loomingState(400)));
                 }
                 return;
             }
@@ -273,12 +310,12 @@ public class IncursionManager {
             return;
         }
         WorldServer world = server.getWorld(state.impactDim);
-        double toImpact = state.remainingTicks - PlanetPath.nominal(state.totalTicks);
+        double toImpact = state.remainingTicks;
         // no último minuto antes do choque, o chão começa a flutuar
-        if (v.destroyTerrain && toImpact <= 1200) {
+        if (v.destroyTerrain && toImpact > 0 && toImpact <= 1200) {
             ImpactEffects.levitate(server, Math.min(1, 1 - toImpact / 1200));
         }
-        if (!state.collided && ImpactEffects.touches(world, state)) {
+        if (!state.collided && state.remainingTicks <= 0) {
             state.collided = true;
             state.collisionTicks = state.remainingTicks;
             world.playSound(null, new BlockPos(state.impactX, state.impactY, state.impactZ),
@@ -330,7 +367,7 @@ public class IncursionManager {
             tickCycle();
         }
         if (state.phase == Phase.COUNTDOWN) {
-            if (--state.remainingTicks <= 0) {
+            if (--state.remainingTicks <= -PlanetPath.AFTER) {
                 beginSpace();
                 return;
             }

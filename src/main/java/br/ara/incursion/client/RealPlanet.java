@@ -40,9 +40,37 @@ final class RealPlanet {
         double gather = 1;
         /** -1 = todas as placas; 0 ou 1 = só metade delas */
         int parity = -1;
+        /** esmagamento contra o plano x = planeX: 1, -1 ou 0 */
+        int squash;
+        double planeX;
     }
 
+    private static final java.util.Map<ResourceLocation, double[][]> RELIEF = new java.util.HashMap<>();
+
     private RealPlanet() {}
+
+    /** Montanhas de verdade na silhueta, tiradas do brilho da textura. */
+    private static double[][] relief(ResourceLocation texture) {
+        double[][] h = RELIEF.get(texture);
+        if (h != null) {
+            return h;
+        }
+        h = new double[LON + 1][LAT + 1];
+        try (java.io.InputStream in = Minecraft.getMinecraft().getResourceManager().getResource(texture)
+                .getInputStream()) {
+            java.awt.image.BufferedImage image = net.minecraft.client.renderer.texture.TextureUtil.readBufferedImage(in);
+            for (int i = 0; i <= LON; i++) {
+                for (int j = 1; j < LAT; j++) {
+                    int c = image.getRGB((i % LON) * image.getWidth() / LON, (LAT - j) * (image.getHeight() - 1) / LAT);
+                    h[i][j] = 0.028 * ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 765.0;
+                }
+            }
+        } catch (java.io.IOException e) {
+            System.err.println("[Incursion] Textura não encontrada: " + texture);
+        }
+        RELIEF.put(texture, h);
+        return h;
+    }
 
     private static ResourceLocation surface(PlanetStyle style) {
         // as texturas que vêm com o mod têm uma versão HD
@@ -90,11 +118,9 @@ final class RealPlanet {
                 textured ? DefaultVertexFormats.POSITION_TEX_COLOR : DefaultVertexFormats.POSITION_COLOR);
         double cos = Math.cos(d.spin + cloudSpin), sin = Math.sin(d.spin + cloudSpin);
         float[] air = PlanetMesh.rgb(d.style.atmosphereColor);
-        double distance = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z) + 1e-6;
-        // sol vindo de cima e um pouco do lado de quem olha
-        double lx = -d.x / distance * 0.55 - 0.45, ly = -d.y / distance * 0.55 + 0.6;
-        double lz = -d.z / distance * 0.55 + 0.25;
+        double lx = -0.8, ly = 0.25, lz = 0.35;
         double ll = Math.sqrt(lx * lx + ly * ly + lz * lz);
+        double[][] height = relief(surface(d.style));
         for (int pj = 0; pj < LAT; pj += PIECE) {
             for (int pi = 0; pi < LON; pi += PIECE) {
                 double[] move = offset(d, pi, pj);
@@ -107,16 +133,30 @@ final class RealPlanet {
                         for (int[] k : corners) {
                             double[] n = N[k[0]][k[1]];
                             double nx = n[0] * cos + n[2] * sin, nz = -n[0] * sin + n[2] * cos;
-                            double x = d.x + (nx * scale + move[0]) * d.radius;
-                            double y = d.y + (n[1] * scale + move[1]) * d.radius;
-                            double z = d.z + (nz * scale + move[2]) * d.radius;
+                            double up = scale + (mode == 1 ? 0 : height[k[0]][k[1]]);
+                            double x = d.x + (nx * up + move[0]) * d.radius;
+                            double y = d.y + (n[1] * up + move[1]) * d.radius;
+                            double z = d.z + (nz * up + move[2]) * d.radius;
+                            float heat = 0;
+                            if (d.squash != 0) {
+                                // quanto passou do plano de contato: achata e espirra para os lados
+                                double over = d.squash * (x - d.planeX);
+                                if (over > 0) {
+                                    x = d.planeX - d.squash * 0.02 * d.radius;
+                                    double bulge = 1 + over / d.radius * 0.45;
+                                    y = d.y + (y - d.y) * bulge;
+                                    z = d.z + (z - d.z) * bulge;
+                                }
+                                heat = (float) Math.max(0, Math.min(1, 1 + over / (d.radius * 0.28)));
+                            }
                             double sun = (nx * lx + n[1] * ly + nz * lz) / ll;
-                            float light = (float) Math.min(1.1, 0.28 + 0.85 * Math.max(0, sun));
+                            float light = (float) Math.min(1.1, 0.14 + 1.0 * Math.max(0, sun));
                             double c = PlanetMesh.compress(x, y, z, d.limit);
                             buffer.pos(x * c, y * c, z * c);
                             if (textured) {
                                 float l = Math.min(1F, light);
-                                buffer.tex((double) k[0] / LON, 1.0 - (double) k[1] / LAT).color(l, l, l, d.alpha);
+                                buffer.tex((double) k[0] / LON, 1.0 - (double) k[1] / LAT)
+                                        .color(l + (1 - l) * heat, l * (1 - 0.6F * heat), l * (1 - 0.9F * heat), d.alpha);
                             } else {
                                 // brilho azulado que cresce em direção à borda
                                 double vx = -x, vy = -y, vz = -z;
@@ -137,7 +177,7 @@ final class RealPlanet {
     /** Halo suave em volta da silhueta, sempre de frente para a câmera. */
     private static void halo(Draw d) {
         double d2 = d.x * d.x + d.y * d.y + d.z * d.z, r2 = d.radius * d.radius;
-        if (d2 <= r2 * 1.3 || d.burst > 0 || d.gather < 1) {
+        if (d2 <= r2 * 1.3 || d.burst > 0 || d.gather < 1 || d.squash != 0) {
             return;
         }
         double k = 1 - r2 / d2;
@@ -201,9 +241,9 @@ final class RealPlanet {
         GlStateManager.depthMask(false);
         mc.getTextureManager().bindTexture(CLOUDS);
         smooth();
-        layer(d, 1.008, 1, time * 0.0004);
+        layer(d, 1.032, 1, time * 0.0004);
         PlanetMesh.additive();
-        layer(d, 1.012, 2, 0);
+        layer(d, 1.006, 2, 0);
         PlanetMesh.restore();
         halo(d);
         // núcleo incandescente aparece quando as placas se soltam

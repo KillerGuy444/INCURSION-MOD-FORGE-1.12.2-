@@ -13,9 +13,9 @@ import org.lwjgl.util.glu.Project;
 
 import java.util.Random;
 
-/** Visão do espaço: os planetas já colidindo, a explosão e o nascimento do Mundo Bélico. */
+/** Espaço: os planetas se esmagam no ponto de contato, se partem e formam o Mundo Bélico. */
 public class CinematicScreen extends GuiScreen {
-    static final double EXPLODE = 0.18, GATHER = 0.5;
+    static final double CONTACT = 0.1, EXPLODE = 0.45, GATHER = 0.64;
     private static final double R = 16;
 
     @Override
@@ -38,7 +38,7 @@ public class CinematicScreen extends GuiScreen {
         drawRect(0, 0, width, height, 0xFF020008);
         scene(s, t);
 
-        double title = Math.min(1, (t - 0.78) / 0.08);
+        double title = Math.min(1, (t - 0.82) / 0.08);
         if (title > 0.05) {
             GlStateManager.enableBlend();
             GlStateManager.pushMatrix();
@@ -47,10 +47,9 @@ public class CinematicScreen extends GuiScreen {
             drawCenteredString(fontRenderer, "Mundo Bélico", 0, 0, (int) (title * 255) << 24 | 0xFFFFFF);
             GlStateManager.popMatrix();
         }
-        // clarão na entrada, na explosão e na saída
-        white(1 - t / 0.05);
-        white(1 - Math.abs(t - EXPLODE) / 0.04);
-        white((t - 0.94) / 0.06);
+        white(1 - t / 0.04);
+        white(1 - Math.abs(t - EXPLODE - 0.03) / 0.04);
+        white((t - 0.95) / 0.05);
     }
 
     private void white(double alpha) {
@@ -62,12 +61,13 @@ public class CinematicScreen extends GuiScreen {
 
     private void scene(IncursionState s, double t) {
         VisualSettings v = s.visual;
-        double burst = Math.max(0, Math.min(1, (t - EXPLODE) / 0.4));
-        double gather = Math.max(0, Math.min(1, (t - GATHER) / 0.3));
-        double angle = Math.toRadians(-25 + 45 * t);
-        double camera = 95 + 25 * burst - 35 * gather;
-        double ex = Math.sin(angle) * camera, ey = 14, ez = Math.cos(angle) * camera;
-        double shake = t < GATHER ? 0.5 * v.cameraShake : 0;
+        double hit = Math.max(0, Math.min(1, (t - CONTACT) / (EXPLODE - CONTACT)));
+        double burst = Math.max(0, Math.min(1, (t - EXPLODE) / 0.35));
+        double gather = Math.max(0, Math.min(1, (t - GATHER) / 0.24));
+        double angle = Math.toRadians(-22 + 40 * t);
+        double camera = 82 + 40 * burst - 40 * gather;
+        double ex = Math.sin(angle) * camera, ey = 12, ez = Math.cos(angle) * camera;
+        double shake = (hit > 0 && t < GATHER ? 0.2 + 0.5 * hit : 0) * v.cameraShake;
         double time = t * s.cinematicTicks;
 
         GlStateManager.matrixMode(GL11.GL_PROJECTION);
@@ -83,36 +83,32 @@ public class CinematicScreen extends GuiScreen {
         GlStateManager.disableLighting();
         GlStateManager.enableDepth();
         stars();
-
         float[] fire = PlanetMesh.rgb(v.explosionColor);
 
-        if (burst < 1 && gather < 0.4) {
-            // já começam atravessados um no outro
-            double d = R * (0.85 - 0.3 * Math.min(1, t / EXPLODE));
-            planet(s.styleA, -d, R, ex, ey, ez, time, burst, false, 1, -1);
-            planet(s.styleB, d, R, ex, ey, ez, time, burst, true, 1, -1);
-            if (burst == 0) {
-                PlanetMesh.glow(0, 0, 0, 5 + 6 * t / EXPLODE, fire, 0.35F);
+        if (burst < 0.9 && gather < 0.35) {
+            // distância: aproxima até encostar e depois um afunda no outro, cada vez mais devagar
+            double d = t < CONTACT ? R + 9 * (1 - t / CONTACT) : R * (1 - 0.48 * (1 - (1 - hit) * (1 - hit)));
+            planet(s.styleA, -d, 2.5, R, ex, ey, ez, time, burst, false, 1, -1, hit > 0 ? 1 : 0);
+            planet(s.styleB, d, -2.5, R, ex, ey, ez, time, burst, true, 1, -1, hit > 0 ? -1 : 0);
+            if (hit > 0) {
+                ejecta(fire, hit, burst, d);
             }
         }
         if (burst > 0) {
-            float fade = (float) Math.max(0, 1 - burst * 1.1);
+            float fade = (float) Math.max(0, 1 - burst * 1.15);
             double grow = 1 - Math.pow(1 - burst, 3);
             if (fade > 0) {
-                PlanetMesh.glow(0, 0, 0, 6 + 26 * grow, new float[]{1F, 0.95F, 0.8F}, 0.5F * fade);
-                PlanetMesh.glow(0, 0, 0, 10 + 45 * grow, fire, 0.25F * fade);
-                ring(fire, 100 * grow, fade);
+                PlanetMesh.glow(0, 0, 0, 6 + 24 * grow, new float[]{1F, 0.95F, 0.8F}, 0.45F * fade);
+                PlanetMesh.glow(0, 0, 0, 10 + 42 * grow, fire, 0.2F * fade);
             }
         }
         if (gather > 0) {
             double radius = R * 1.4;
             if (gather < 0.75) {
-                // placas dos dois mundos são puxadas para o mesmo ponto
-                planet(s.styleA, 0, radius, ex, ey, ez, time, 0, false, gather / 0.75, 0);
-                planet(s.styleB, 0, radius, ex, ey, ez, time, 0, false, gather / 0.75, 1);
+                planet(s.styleA, 0, 0, radius, ex, ey, ez, time, 0, false, gather / 0.75, 0, 0);
+                planet(s.styleB, 0, 0, radius, ex, ey, ez, time, 0, false, gather / 0.75, 1, 0);
             } else {
-                PlanetStyle war = new PlanetStyle("belico", "#3388FF");
-                planet(war, 0, radius, ex, ey, ez, time, 0, false, 1, -1);
+                planet(new PlanetStyle("belico", "#3388FF"), 0, 0, radius, ex, ey, ez, time, 0, false, 1, -1, 0);
                 PlanetMesh.glow(0, 0, 0, radius * 1.05, fire, (float) (0.5 * (1 - gather) / 0.25));
             }
         }
@@ -124,37 +120,60 @@ public class CinematicScreen extends GuiScreen {
         GlStateManager.popMatrix();
     }
 
-    /** O desenho do planeta é relativo à câmera; aqui ela está em (ex, ey, ez). */
-    private void planet(PlanetStyle style, double x, double radius, double ex, double ey, double ez, double time,
-                        double burst, boolean mirrored, double gather, int parity) {
+    /** @param squash 1 ou -1 esmaga o planeta contra o plano de contato; 0 não deforma */
+    private void planet(PlanetStyle style, double x, double y, double radius, double ex, double ey, double ez,
+                        double time, double burst, boolean mirrored, double gather, int parity, int squash) {
         RealPlanet.Draw d = new RealPlanet.Draw();
         d.style = style;
         d.x = x - ex;
-        d.y = -ey;
+        d.y = y - ey;
         d.z = -ez;
         d.radius = radius;
-        d.spin = time * 0.004;
+        d.spin = time * 0.002;
         d.burst = burst;
         d.mirrored = mirrored;
         d.gather = gather;
         d.parity = parity;
+        d.squash = squash;
+        d.planeX = -ex;
         GlStateManager.pushMatrix();
         GlStateManager.translate(ex, ey, ez);
         RealPlanet.draw(d, time);
         GlStateManager.popMatrix();
     }
 
-    private void ring(float[] color, double radius, float alpha) {
+    /** Magma e rocha jorrando em anel a partir da zona de contato. */
+    private void ejecta(float[] fire, double hit, double burst, double d) {
+        double contact = Math.sqrt(Math.max(1, R * R - d * d));
+        float fade = (float) Math.max(0, 1 - burst * 1.3);
         PlanetMesh.additive();
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buffer = tess.getBuffer();
+        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        Random random = new Random(21);
+        for (int i = 0; i < 2600; i++) {
+            double a = random.nextDouble() * Math.PI * 2;
+            double age = (hit * 3 + random.nextDouble()) % 1;
+            double reach = contact + age * (4 + 22 * random.nextDouble()) * Math.min(1, hit * 2) + burst * 40;
+            double x = random.nextGaussian() * (0.5 + age * 4);
+            double y = Math.sin(a) * reach, z = Math.cos(a) * reach;
+            double size = 0.08 + random.nextDouble() * 0.3 * (1 - age);
+            float g = (float) (0.75 - 0.55 * age);
+            float alpha = (float) (1 - age) * fade;
+            buffer.pos(x - size, y, z).color(1F, g, 0.15F, alpha).endVertex();
+            buffer.pos(x, y - size, z).color(1F, g, 0.15F, alpha).endVertex();
+            buffer.pos(x + size, y, z).color(1F, g, 0.15F, alpha).endVertex();
+            buffer.pos(x, y + size, z).color(1F, g, 0.15F, alpha).endVertex();
+        }
+        tess.draw();
+        // costura incandescente onde as crostas se rasgam
         buffer.begin(GL11.GL_QUAD_STRIP, DefaultVertexFormats.POSITION_COLOR);
         for (int i = 0; i <= 96; i++) {
             double a = Math.PI * 2 * i / 96;
-            for (int edge = 0; edge < 2; edge++) {
-                double r = radius * (edge == 0 ? 0.75 : 1);
-                buffer.pos(Math.cos(a) * r, 0, Math.sin(a) * r)
-                        .color(color[0], color[1], color[2], edge == 0 ? 0F : alpha).endVertex();
+            for (int e = 0; e < 2; e++) {
+                double r = contact * (e == 0 ? 0.92 : 1.18);
+                buffer.pos(0, Math.sin(a) * r, Math.cos(a) * r)
+                        .color(fire[0], fire[1], fire[2], e == 0 ? fade : 0F).endVertex();
             }
         }
         tess.draw();

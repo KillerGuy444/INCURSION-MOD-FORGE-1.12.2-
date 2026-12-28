@@ -98,28 +98,10 @@ final class ImpactEffects {
         }
     }
 
-    /** A "hitbox": a esfera do planeta encostou em algum ponto do terreno? */
-    static boolean touches(WorldServer world, IncursionState state) {
-        double radius = state.visual.invaderSize;
-        double bottom = state.impactY + PlanetPath.bottom(state.remainingTicks, state.totalTicks);
-        for (int dx = -64; dx <= 64; dx += 8) {
-            for (int dz = -64; dz <= 64; dz += 8) {
-                BlockPos column = new BlockPos(state.impactX + dx, 0, state.impactZ + dz);
-                if (dx * dx + dz * dz < radius * radius && world.isBlockLoaded(column)) {
-                    double surface = bottom + radius - Math.sqrt(radius * radius - dx * dx - dz * dz);
-                    if (world.getHeight(column).getY() >= surface) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
-    }
-
     static void destroy(WorldServer world, IncursionState state) {
         VisualSettings v = state.visual;
         int max = Math.max(16, Math.min(96, v.craterRadius));
-        double damage = PlanetPath.damage(state.remainingTicks, state.collisionTicks);
+        double damage = PlanetPath.damage(state.remainingTicks);
         double current = PlanetPath.craterRadius(damage, max);
         if (columns.isEmpty()) {
             for (int x = -max; x <= max; x++) {

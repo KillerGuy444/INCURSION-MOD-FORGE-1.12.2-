@@ -30,6 +30,11 @@ public class RealityData extends WorldSavedData {
     public long cycleTicks;
     public boolean appeared;
     public String invader = "";
+    /** Último horário visto, para somar /time add e noites dormidas. */
+    public long lastWorldTime;
+    /** Ponto do chão que o planeta vai atingir. */
+    public int anchorX, anchorY, anchorZ, anchorDim;
+    public boolean anchored;
     private final Map<Integer, BlockPos> spawns = new HashMap<>();
 
     public RealityData(String name) {
@@ -71,6 +76,12 @@ public class RealityData extends WorldSavedData {
         cycleTicks = nbt.getLong("cycleTicks");
         appeared = nbt.getBoolean("appeared");
         invader = nbt.getString("invader");
+        lastWorldTime = nbt.getLong("lastWorldTime");
+        anchorX = nbt.getInteger("anchorX");
+        anchorY = nbt.getInteger("anchorY");
+        anchorZ = nbt.getInteger("anchorZ");
+        anchorDim = nbt.getInteger("anchorDim");
+        anchored = nbt.getBoolean("anchored");
         spawns.clear();
         NBTTagCompound list = nbt.getCompoundTag("spawns");
         for (String key : list.getKeySet()) {
@@ -90,6 +101,12 @@ public class RealityData extends WorldSavedData {
         nbt.setLong("cycleTicks", cycleTicks);
         nbt.setBoolean("appeared", appeared);
         nbt.setString("invader", invader);
+        nbt.setLong("lastWorldTime", lastWorldTime);
+        nbt.setInteger("anchorX", anchorX);
+        nbt.setInteger("anchorY", anchorY);
+        nbt.setInteger("anchorZ", anchorZ);
+        nbt.setInteger("anchorDim", anchorDim);
+        nbt.setBoolean("anchored", anchored);
         NBTTagCompound list = new NBTTagCompound();
         for (Map.Entry<Integer, BlockPos> e : spawns.entrySet()) {
             list.setLong(String.valueOf(e.getKey()), e.getValue().toLong());

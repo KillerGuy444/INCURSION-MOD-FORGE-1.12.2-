@@ -105,7 +105,7 @@ final class ClientEffects {
         if (v == null || !s.collided || mc.player == null || mc.player.dimension != s.impactDim) {
             return;
         }
-        double damage = PlanetPath.damage(s.remainingTicks, s.collisionTicks);
+        double damage = PlanetPath.damage(s.remainingTicks);
         double crater = PlanetPath.craterRadius(damage, v.craterRadius);
         for (int i = 0; i < 12 && DEBRIS.size() < 900; i++) {
             double angle = RANDOM.nextDouble() * Math.PI * 2;

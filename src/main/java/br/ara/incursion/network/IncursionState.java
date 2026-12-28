@@ -18,6 +18,8 @@ public class IncursionState {
     public boolean looming;
     /** Ticks restantes da quebra da realidade (só no pacote de surgimento). */
     public int arrivalTicks;
+    /** 0 quando o planeta surge, 1 quando a contagem começa. */
+    public float loomProgress;
     public boolean hasImpact;
     public int impactX, impactY, impactZ, impactDim;
     /** true quando a hitbox do planeta encostou no chão. */

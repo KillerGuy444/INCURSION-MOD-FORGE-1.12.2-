@@ -28,6 +28,46 @@ public class ClientIncursion {
     static int outroTicks;
     /** Ticks restantes da quebra da realidade. */
     static int arrival;
+    /** Ponto de impacto suavizado, para o planeta nunca pular no céu. */
+    private static final double[] GROUND = new double[3];
+    private static final double[] PREVIOUS = new double[3];
+    private static boolean placed;
+
+    static double[] ground(float partialTicks) {
+        return new double[]{PREVIOUS[0] + (GROUND[0] - PREVIOUS[0]) * partialTicks,
+                PREVIOUS[1] + (GROUND[1] - PREVIOUS[1]) * partialTicks,
+                PREVIOUS[2] + (GROUND[2] - PREVIOUS[2]) * partialTicks};
+    }
+
+    private static void moveGround() {
+        if (!state.hasImpact) {
+            placed = false;
+            return;
+        }
+        double[] target = {state.impactX, state.impactY, state.impactZ};
+        for (int i = 0; i < 3; i++) {
+            PREVIOUS[i] = placed ? GROUND[i] : target[i];
+            GROUND[i] = PREVIOUS[i] + (target[i] - PREVIOUS[i]) * 0.03;
+        }
+        placed = true;
+    }
+
+    /** O planeta é sólido: quem chegar na superfície dele é empurrado para fora. */
+    private static void solid(Minecraft mc) {
+        if (state.phase != Phase.COUNTDOWN || !state.hasImpact || mc.player == null
+                || mc.player.dimension != state.impactDim || state.remainingTicks > 0 || state.visual == null) {
+            return;
+        }
+        double radius = state.visual.invaderSize;
+        double dx = mc.player.posX - GROUND[0], dy = mc.player.posY - (GROUND[1] + radius);
+        double dz = mc.player.posZ - GROUND[2];
+        double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (distance < radius + 3) {
+            double flat = Math.sqrt(dx * dx + dz * dz) + 1e-6;
+            mc.player.motionX += dx / flat * 0.4;
+            mc.player.motionZ += dz / flat * 0.4;
+        }
+    }
     private static long clientTicks;
     private static StormMusic music;
     private static boolean musicDone;
@@ -57,7 +97,7 @@ public class ClientIncursion {
             return;
         }
         // o trecho termina no instante em que o planeta toca o chão
-        int left = state.collided ? 0 : state.remainingTicks - (int) PlanetPath.nominal(state.totalTicks);
+        int left = state.remainingTicks;
         if (left <= 0) {
             stopMusic();
         } else if (!musicDone && left <= state.visual.musicSeconds * 20) {
@@ -157,14 +197,16 @@ public class ClientIncursion {
             return;
         }
         clientTicks++;
+        moveGround();
+        solid(mc);
         if (arrival > 0) {
-            if (arrival == 158) {
+            if (arrival == 398) {
                 sound(SoundEvents.BLOCK_GLASS_BREAK, 0.5F);
                 sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.5F);
                 sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5F);
-            } else if (arrival == 135 || arrival == 118) {
+            } else if (arrival == 374 || arrival == 350) {
                 sound(SoundEvents.BLOCK_GLASS_BREAK, 0.6F);
-            } else if (arrival == 90) {
+            } else if (arrival == 300) {
                 sound(SoundEvents.ENTITY_ENDERDRAGON_GROWL, 0.5F);
             }
             arrival--;
@@ -172,7 +214,7 @@ public class ClientIncursion {
         tickMusic(mc);
         wind(mc);
         if (state.phase == Phase.COUNTDOWN) {
-            state.remainingTicks = Math.max(0, state.remainingTicks - 1);
+            state.remainingTicks = Math.max(-PlanetPath.AFTER, state.remainingTicks - 1);
             double p = progress(0);
             int interval = (int) (200 - 160 * p);
             if (clientTicks % Math.max(1, interval) == 0) {
@@ -181,6 +223,10 @@ public class ClientIncursion {
             ClientEffects.tick(state);
         } else if (state.phase == Phase.CINEMATIC) {
             state.elapsedTicks++;
+            if (state.elapsedTicks == (int) (state.cinematicTicks * CinematicScreen.CONTACT)) {
+                sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5F);
+                sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.6F);
+            }
             if (state.elapsedTicks == (int) (state.cinematicTicks * CinematicScreen.EXPLODE)) {
                 sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5F);
                 sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.8F);
@@ -223,7 +269,7 @@ public class ClientIncursion {
         double time = clientTicks + event.getRenderPartialTicks();
         if (arrival > 0 && state.visual != null) {
             // tremor enquanto a realidade se quebra
-            float quake = (float) (Math.min(1, arrival / 100.0) * 1.1 * state.visual.cameraShake);
+            float quake = (float) (Math.max(0, (arrival - 300) / 100.0) * 1.1 * state.visual.cameraShake);
             event.setYaw(event.getYaw() + (float) Math.sin(time * 2.6) * quake);
             event.setPitch(event.getPitch() + (float) Math.sin(time * 3.3) * quake * 0.7F);
             event.setRoll(event.getRoll() + (float) Math.sin(time * 1.9) * quake);
@@ -251,7 +297,7 @@ public class ClientIncursion {
         int width = res.getScaledWidth();
         // clarão: cobre o último segundo e meio e a troca de mundo
         float flash = state.phase == Phase.OUTRO ? Math.min(1, outroTicks * 1.5F / OUTRO_LENGTH)
-                : Math.max(0, 1 - state.remainingTicks / 30F);
+                : Math.max(0, 1 - (state.remainingTicks + PlanetPath.AFTER) / 30F);
         if (flash > 0.02F) {
             Gui.drawRect(0, 0, width, res.getScaledHeight(), (int) (flash * 255) << 24 | 0xFFF4E0);
         }

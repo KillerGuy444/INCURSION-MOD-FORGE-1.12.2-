@@ -1,28 +1,28 @@
 package br.ara.incursion.util;
 
-/** Descida do planeta invasor, com as mesmas contas no servidor e no cliente. */
+/**
+ * Aproximação em linha reta, na diagonal. "gap" é quanto falta (em blocos) para o planeta
+ * encostar no ponto de impacto; o toque acontece exatamente no 00:00.
+ */
 public final class PlanetPath {
-    private static final double START_HEIGHT = 500, DEPTH = 10;
+    public static final double FAR_GAP = 2600, COUNTDOWN_GAP = 900, ELEVATION = 38;
+    /** Ticks de destruição visível depois do 00:00. */
+    public static final int AFTER = 240;
 
     private PlanetPath() {}
 
-    /** Ticks antes do zero em que o planeta chega à altura do chão do ponto de impacto. */
-    public static double nominal(double total) {
-        return Math.min(800, total * 0.6);
+    /** Dias de espera: de muito longe até onde a contagem começa. */
+    public static double loomingGap(double progress) {
+        return FAR_GAP + (COUNTDOWN_GAP - FAR_GAP) * Math.max(0, Math.min(1, progress));
     }
 
-    /** Altura da base da esfera em relação ao chão do ponto de impacto. */
-    public static double bottom(double left, double total) {
-        double n = nominal(total);
-        if (left > n) {
-            return START_HEIGHT * Math.pow((left - n) / Math.max(1, total - n), 1.2);
-        }
-        return -DEPTH * Math.min(1, (n - left) / Math.max(1, n));
+    public static double gap(double left, double total) {
+        return left <= 0 ? 0 : COUNTDOWN_GAP * Math.pow(Math.min(1, left / Math.max(1, total)), 1.1);
     }
 
-    /** 0 no toque, 1 no zero da contagem. */
-    public static double damage(double left, double collisionLeft) {
-        return Math.max(0, Math.min(1, (collisionLeft - left) / Math.max(1, collisionLeft)));
+    /** 0 no toque, 1 quando a destruição termina. */
+    public static double damage(double left) {
+        return Math.max(0, Math.min(1, -left / AFTER));
     }
 
     public static double craterRadius(double damage, double max) {

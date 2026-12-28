@@ -12,8 +12,12 @@ import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
 import org.lwjgl.opengl.GL11;
 
-/** Céu durante a contagem. O planeta tem posição fixa no mundo e não acompanha o jogador. */
+import java.util.Random;
+
+/** Céu: o planeta (um objeto com posição no mundo) e a realidade se quebrando. */
 final class SkyRenderer {
+    static final int ARRIVAL = 400;
+
     private SkyRenderer() {}
 
     static void render(IncursionState s, float partialTicks) {
@@ -38,94 +42,176 @@ final class SkyRenderer {
 
         float storm = ClientIncursion.storm();
         if (storm > 0) {
-            redSky(PlanetMesh.rgb(v.stormSkyColor), 0.8F * storm, view * 1.2);
+            redSky(PlanetMesh.rgb(v.stormSkyColor), 0.8F * storm, view * 1.38);
         }
-        if (mc.world.provider.isSurfaceWorld() && s.styleB != null) {
-            planet(s, viewer, px, py + viewer.getEyeHeight(), pz, view * 1.35, partialTicks);
+        if (s.hasImpact && s.styleB != null && viewer.dimension == s.impactDim) {
+            planet(s, px, py + viewer.getEyeHeight(), pz, view * 1.3, partialTicks,
+                    viewer.world.getTotalWorldTime() + partialTicks);
         }
         GlStateManager.translate(0, -viewer.getEyeHeight(), 0);
         ClientEffects.render(px, py, pz, partialTicks);
         GlStateManager.popMatrix();
     }
 
-    /** Direção no céu, no padrão de azimute do Minecraft. */
-    private static double[] direction(double azimuth, double elevation) {
-        double az = Math.toRadians(azimuth), el = Math.toRadians(elevation);
-        return new double[]{-Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)};
-    }
-
-    /**
-     * Antes da contagem o planeta está no espaço, na diagonal. Na contagem ele desce
-     * até o ponto de impacto, fixo no mundo.
-     */
-    private static void planet(IncursionState s, Entity viewer, double ex, double ey, double ez,
-                               double limit, float partialTicks) {
+    private static void planet(IncursionState s, double ex, double ey, double ez, double limit,
+                               float partialTicks, double time) {
         VisualSettings v = s.visual;
-        double time = viewer.ticksExisted + partialTicks;
-        float arrival = Math.max(0, ClientIncursion.arrival - partialTicks);
-        double[] dir = direction(v.spaceAzimuth, v.spaceElevation);
-        double far = 900;
+        double az = Math.toRadians(v.spaceAzimuth), el = Math.toRadians(PlanetPath.ELEVATION);
+        double[] dir = {-Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)};
+        double radius = v.invaderSize * s.styleB.sizeMultiplier;
+        double left = s.remainingTicks - partialTicks;
+        double gap = s.looming ? PlanetPath.loomingGap(s.loomProgress) : PlanetPath.gap(left, s.totalTicks);
+        double damage = s.looming ? 0 : PlanetPath.damage(left);
 
+        double[] ground = ClientIncursion.ground(partialTicks);
         RealPlanet.Draw d = new RealPlanet.Draw();
         d.style = s.styleB;
         d.limit = limit;
-        d.x = dir[0] * far;
-        d.y = dir[1] * far;
-        d.z = dir[2] * far;
-        d.radius = far * Math.sin(Math.toRadians(Math.min(40, v.spaceSize * s.styleB.sizeMultiplier)));
-        d.spin = viewer.world.getTotalWorldTime() * 0.0002;
-        d.alpha = arrival > 100 ? 0 : (1 - arrival / 100) * 0.94F;
+        d.radius = radius;
+        d.x = ground[0] + dir[0] * gap - ex;
+        d.y = ground[1] + radius - 14 * damage + dir[1] * gap - ey;
+        d.z = ground[2] + dir[2] * gap - ez;
+        d.spin = time * 0.0004;
+        d.crumble = damage * 0.45;
 
-        if (!s.looming && s.hasImpact && viewer.dimension == s.impactDim) {
-            double left = s.remainingTicks - partialTicks;
-            double n = PlanetPath.nominal(s.totalTicks);
-            double w = 1 - Math.max(0, left - n) / Math.max(1, s.totalTicks - n);
-            w = w * w * w;
-            double radius = v.invaderSize;
-            double y = s.impactY + PlanetPath.bottom(left, s.totalTicks) + radius - ey;
-            d.x += (s.impactX - ex - d.x) * w;
-            d.y += (y - d.y) * w;
-            d.z += (s.impactZ - ez - d.z) * w;
-            d.radius += (radius - d.radius) * w;
-            d.crumble = s.collided ? PlanetPath.damage(left, s.collisionTicks) : 0;
+        float arrival = Math.max(0, ClientIncursion.arrival - partialTicks);
+        float since = arrival > 0 ? ARRIVAL - arrival : ARRIVAL;
+        d.alpha = Math.max(0, Math.min(1, (since - 25) / 50F)) * 0.96F;
+
+        double length = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+        double[] toward = {d.x / length, d.y / length, d.z / length};
+        float fade = Math.min(1, arrival / 80F);
+        if (arrival > 0) {
+            hole(toward, limit * 1.02, since, fade);
         }
         if (d.alpha > 0.01F) {
             RealPlanet.draw(d, time);
         }
         if (arrival > 0) {
-            cracks(dir, limit * 0.9, arrival);
+            glass(toward, limit * 0.97, since, fade);
         }
     }
 
-    /** Rachaduras no céu, como vidro quebrando, em volta de onde o planeta surge. */
-    private static void cracks(double[] dir, double distance, float arrival) {
-        double grow = Math.min(1, (160 - arrival) / 25.0);
-        float alpha = (float) Math.min(1, arrival / 60.0);
-        double cx = dir[0] * distance, cy = dir[1] * distance, cz = dir[2] * distance;
-        double ul = Math.sqrt(dir[0] * dir[0] + dir[2] * dir[2]) + 1e-6;
-        double ux = -dir[2] / ul, uz = dir[0] / ul;
-        double vx = dir[1] * uz, vy = dir[2] * ux - dir[0] * uz, vz = -dir[1] * ux;
-        PlanetMesh.additive();
+    /** Ponto do céu a um ângulo theta do centro, na volta phi. */
+    private static double[] at(double[] c, double theta, double phi, double distance) {
+        double ul = Math.sqrt(c[0] * c[0] + c[2] * c[2]) + 1e-6;
+        double ux = -c[2] / ul, uz = c[0] / ul;
+        double vx = c[1] * uz, vy = c[2] * ux - c[0] * uz, vz = -c[1] * ux;
+        double cos = Math.cos(theta), sin = Math.sin(theta), a = Math.cos(phi), b = Math.sin(phi);
+        return new double[]{(c[0] * cos + (ux * a + vx * b) * sin) * distance, (c[1] * cos + vy * b * sin) * distance,
+                (c[2] * cos + (uz * a + vz * b) * sin) * distance};
+    }
+
+    private static void flat() {
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+        GlStateManager.disableAlpha();
+        GlStateManager.disableCull();
+        GlStateManager.shadeModel(GL11.GL_SMOOTH);
+        GlStateManager.depthMask(false);
+    }
+
+    private static void vertex(BufferBuilder b, double[] p, float r, float g, float bl, float a) {
+        b.pos(p[0], p[1], p[2]).color(r, g, bl, a).endVertex();
+    }
+
+    private static final int RAYS = 18;
+
+    private static double edge(int i) {
+        return Math.toRadians(11) * (0.8 + 0.4 * new Random(i % RAYS * 31 + 5).nextDouble());
+    }
+
+    /** O buraco escuro e estrelado por onde o planeta atravessa. */
+    private static void hole(double[] c, double distance, float since, float alpha) {
+        double open = Math.max(0, Math.min(1, (since - 20) / 30.0));
+        if (open <= 0) {
+            return;
+        }
+        flat();
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buffer = tess.getBuffer();
+        buffer.begin(GL11.GL_TRIANGLES, DefaultVertexFormats.POSITION_COLOR);
+        for (int i = 0; i < RAYS; i++) {
+            vertex(buffer, at(c, 0, 0, distance), 0.07F, 0.05F, 0.13F, alpha);
+            for (int k = i; k <= i + 1; k++) {
+                vertex(buffer, at(c, edge(k) * open, Math.PI * 2 * k / RAYS, distance), 0.11F, 0.08F, 0.2F, alpha);
+            }
+        }
+        tess.draw();
+        Random random = new Random(3);
+        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        for (int i = 0; i < 90; i++) {
+            double theta = Math.sqrt(random.nextDouble()) * Math.toRadians(8) * open;
+            double phi = random.nextDouble() * Math.PI * 2;
+            for (int k = 0; k < 4; k++) {
+                double[] p = at(c, theta, phi, distance * 0.999);
+                p[0] += (k == 1 || k == 2 ? 1 : -1) * distance * 0.0008;
+                p[1] += (k < 2 ? 1 : -1) * distance * 0.0008;
+                vertex(buffer, p, 1, 1, 1, alpha);
+            }
+        }
+        tess.draw();
+        PlanetMesh.restore();
+    }
+
+    private static void line(BufferBuilder b, double[] from, double[] to, double width, float alpha) {
+        double dx = to[0] - from[0], dy = to[1] - from[1], dz = to[2] - from[2];
+        double sx = dy * from[2] - dz * from[1], sy = dz * from[0] - dx * from[2], sz = dx * from[1] - dy * from[0];
+        double k = width / (Math.sqrt(sx * sx + sy * sy + sz * sz) + 1e-6);
+        sx *= k;
+        sy *= k;
+        sz *= k;
+        vertex(b, new double[]{from[0] + sx, from[1] + sy, from[2] + sz}, 0.93F, 0.97F, 1F, alpha);
+        vertex(b, new double[]{from[0] - sx, from[1] - sy, from[2] - sz}, 0.93F, 0.97F, 1F, alpha);
+        vertex(b, new double[]{to[0] - sx, to[1] - sy, to[2] - sz}, 0.93F, 0.97F, 1F, alpha);
+        vertex(b, new double[]{to[0] + sx, to[1] + sy, to[2] + sz}, 0.93F, 0.97F, 1F, alpha);
+    }
+
+    /** Céu trincado como vidro: rachaduras radiais, anéis quebrados e estilhaços. */
+    private static void glass(double[] c, double distance, float since, float alpha) {
+        double grow = Math.min(1, since / 30.0);
+        flat();
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buffer = tess.getBuffer();
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        java.util.Random random = new java.util.Random(99);
-        for (int ray = 0; ray < 16; ray++) {
-            double angle = ray * Math.PI / 8 + random.nextDouble() * 0.3;
-            double a = 0, b = 0;
-            for (int step = 0; step < 9; step++) {
-                double bend = angle + (random.nextDouble() - 0.5) * 1.3;
-                double length = distance * 0.075 * grow;
-                double na = a + Math.cos(bend) * length, nb = b + Math.sin(bend) * length;
-                double width = distance * 0.006 * (1 - step / 10.0);
-                double pa = -Math.sin(bend) * width, pb = Math.cos(bend) * width;
-                double[][] quad = {{a + pa, b + pb}, {a - pa, b - pb}, {na - pa, nb - pb}, {na + pa, nb + pb}};
-                for (double[] q : quad) {
-                    buffer.pos(cx + ux * q[0] + vx * q[1], cy + vy * q[1], cz + uz * q[0] + vz * q[1])
-                            .color(0.75F, 0.9F, 1F, alpha).endVertex();
+        double[] rings = {0, 3, 7, 13, 22, 36, 56, 80};
+        double[][][] net = new double[RAYS][rings.length][];
+        Random random = new Random(11);
+        for (int i = 0; i < RAYS; i++) {
+            for (int r = 0; r < rings.length; r++) {
+                double theta = edge(i) + Math.toRadians(rings[r] * (0.85 + 0.3 * random.nextDouble())) * grow;
+                double phi = Math.PI * 2 * i / RAYS + (random.nextDouble() - 0.5) * 0.12;
+                net[i][r] = at(c, theta, phi, distance);
+            }
+        }
+        for (int i = 0; i < RAYS; i++) {
+            for (int r = 0; r < rings.length; r++) {
+                double width = distance * 0.0028 * (1 - r * 0.09);
+                if (r + 1 < rings.length) {
+                    line(buffer, net[i][r], net[i][r + 1], width, alpha * 0.95F);
                 }
-                a = na;
-                b = nb;
+                if (r == 0 || random.nextDouble() < 0.7) {
+                    line(buffer, net[i][r], net[(i + 1) % RAYS][r], width * 0.7, alpha * 0.8F);
+                }
+            }
+        }
+        // estilhaços que se soltam da borda, giram e caem
+        double t = Math.max(0, since - 25) / 20.0;
+        for (int i = 0; i < 28 && t > 0; i++) {
+            double phi = random.nextDouble() * Math.PI * 2;
+            double theta = Math.toRadians(9 + random.nextDouble() * 4 + t * (1 + random.nextDouble() * 2.5));
+            double[] p = at(c, theta, phi, distance * (0.95 - 0.015 * Math.min(t, 10)));
+            p[1] -= distance * 0.004 * t * t * random.nextDouble();
+            double size = distance * (0.012 + 0.03 * random.nextDouble());
+            double turn = t * (random.nextDouble() - 0.5) * 3;
+            float shade = random.nextBoolean() ? 0.95F : 0.3F;
+            double cos = Math.cos(turn) * size, sin = Math.sin(turn) * size;
+            double[][] shard = {{cos, sin, 0}, {-sin * 0.5, cos * 0.5, cos * 0.3}, {-cos * 0.8, -sin, sin * 0.2},
+                    {sin * 0.4, -cos * 0.4, 0}};
+            for (double[] q : shard) {
+                vertex(buffer, new double[]{p[0] + q[0], p[1] + q[1], p[2] + q[2]},
+                        shade * 0.9F, shade * 0.95F, Math.min(1, shade * 1.15F), alpha);
             }
         }
         tess.draw();
@@ -134,12 +220,7 @@ final class SkyRenderer {
 
     /** Cúpula vermelha atrás do planeta; o terreno continua na frente. */
     private static void redSky(float[] c, float alpha, double radius) {
-        GlStateManager.disableTexture2D();
-        GlStateManager.enableBlend();
-        GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
-        GlStateManager.disableAlpha();
-        GlStateManager.disableCull();
-        GlStateManager.depthMask(false);
+        flat();
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buffer = tess.getBuffer();
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
