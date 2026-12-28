@@ -35,7 +35,7 @@ final class SkyRenderer {
         draw(s.styleA, v.skyAzimuth - separation / 2, v.skyElevation, distance, size, time);
         draw(s.styleB, v.skyAzimuth + separation / 2, v.skyElevation, distance, size, -time);
 
-        GlStateManager.enableFog();
+        
         GlStateManager.popMatrix();
     }
 
