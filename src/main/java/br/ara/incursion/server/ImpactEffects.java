@@ -73,7 +73,7 @@ final class ImpactEffects {
     static void crater(WorldServer world, IncursionState state, int tick) {
         VisualSettings v = state.visual;
         int max = Math.max(16, Math.min(96, v.craterRadius));
-        double impact = PlanetPath.impact(state.remainingTicks, v.contactSeconds * 20, v.aftermathSeconds * 20);
+        double impact = PlanetPath.impact(state.remainingTicks, v.collisionSeconds * 20, v.aftermathSeconds * 20);
         double current = PlanetPath.craterRadius(impact, max);
         if (columns.isEmpty()) {
             for (int x = -max; x <= max; x++) {

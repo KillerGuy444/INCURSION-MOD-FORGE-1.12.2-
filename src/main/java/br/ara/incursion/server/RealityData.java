@@ -23,6 +23,8 @@ public class RealityData extends WorldSavedData {
     public String currentCode = "";
     /** Dia em que a contagem automática começou e quantos dias ela dura (0 = não iniciada). */
     public long autoStartDay;
+    /** true depois que os jogadores chegam ao Mundo Bélico. */
+    public boolean warWorld;
     public int autoWaitDays;
     private final Map<Integer, BlockPos> spawns = new HashMap<>();
 
@@ -60,6 +62,7 @@ public class RealityData extends WorldSavedData {
         prepared = nbt.getInteger("prepared");
         currentCode = nbt.getString("currentCode");
         autoStartDay = nbt.getLong("autoStartDay");
+        warWorld = nbt.getBoolean("warWorld");
         autoWaitDays = nbt.getInteger("autoWaitDays");
         spawns.clear();
         NBTTagCompound list = nbt.getCompoundTag("spawns");
@@ -75,6 +78,7 @@ public class RealityData extends WorldSavedData {
         nbt.setInteger("prepared", prepared);
         nbt.setString("currentCode", currentCode);
         nbt.setLong("autoStartDay", autoStartDay);
+        nbt.setBoolean("warWorld", warWorld);
         nbt.setInteger("autoWaitDays", autoWaitDays);
         NBTTagCompound list = new NBTTagCompound();
         for (Map.Entry<Integer, BlockPos> e : spawns.entrySet()) {

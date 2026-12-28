@@ -152,8 +152,28 @@ final class PlanetMesh {
                     double x = cx + n[0] * outer, y = cy + n[1] * outer, z = cz + n[2] * outer;
                     double vx = ex - x, vy = ey - y, vz = ez - z;
                     double facing = (n[0] * vx + n[1] * vy + n[2] * vz) / Math.sqrt(vx * vx + vy * vy + vz * vz);
-                    float alpha = facing <= 0 ? 0 : (float) Math.pow(1 - facing, 2) * strength;
+                    // vale também com a câmera dentro do halo, para a atmosfera não sumir
+                    float alpha = (float) Math.pow(1 - Math.abs(facing), 2) * strength;
                     buffer.pos(x, y, z).color(c[0], c[1], c[2], alpha).endVertex();
+                }
+            }
+        }
+        tess.draw();
+        restore();
+    }
+
+    /** Esfera lisa e luminosa (bola de fogo). */
+    static void glow(double cx, double cy, double cz, double r, float[] c, float alpha) {
+        additive();
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buffer = tess.getBuffer();
+        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        for (int j = 0; j < LAT; j++) {
+            for (int i = 0; i < LON; i++) {
+                int[][] corners = {{i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1}};
+                for (int[] k : corners) {
+                    double[] n = normal(k[0], k[1], 0);
+                    buffer.pos(cx + n[0] * r, cy + n[1] * r, cz + n[2] * r).color(c[0], c[1], c[2], alpha).endVertex();
                 }
             }
         }

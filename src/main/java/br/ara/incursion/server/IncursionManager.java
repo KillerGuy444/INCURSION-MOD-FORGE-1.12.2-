@@ -13,6 +13,7 @@ import br.ara.incursion.world.ModDimensions;
 import br.ara.incursion.world.RealityWorldProvider;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.network.play.server.SPacketTitle;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
@@ -91,7 +92,7 @@ public class IncursionManager {
     /** Pula para poucos segundos antes do planeta tocar o chão. */
     public static void force() {
         if (state.phase == Phase.COUNTDOWN && state.visual != null) {
-            int target = state.visual.contactSeconds * 20 + 60;
+            int target = state.visual.collisionSeconds * 20 + 60;
             if (state.remainingTicks > target) {
                 state.remainingTicks = target;
                 chooseImpact();
@@ -138,7 +139,8 @@ public class IncursionManager {
         data.current = target;
         data.prepared = 0;
         data.epoch++;
-        data.currentCode = state.codeB;
+        data.currentCode = "";
+        data.warWorld = true;
         data.markDirty();
         morning();
         resetAuto();
@@ -147,6 +149,8 @@ public class IncursionManager {
             // Quem está morto é levado depois, no respawn.
             if (player.isEntityAlive()) {
                 RealityTransfer.send(player, target, true);
+                player.connection.sendPacket(new SPacketTitle(SPacketTitle.Type.TITLE,
+                        new TextComponentString("§cMundo Bélico")));
             }
         }
         state.phase = Phase.OUTRO;
@@ -170,7 +174,7 @@ public class IncursionManager {
 
     /** Dias que faltam, ou -1 se a incursão automática está desligada. */
     public static long daysUntilAuto() {
-        if (!IncursionConfig.get().autoIncursion) {
+        if (!IncursionConfig.get().autoIncursion || locked()) {
             return -1;
         }
         RealityData data = RealityData.get(server);
@@ -218,7 +222,7 @@ public class IncursionManager {
 
     private static void countdownEffects() {
         VisualSettings v = state.visual;
-        if (state.remainingTicks <= Math.max(60, v.contactSeconds + 40) * 20) {
+        if (state.remainingTicks <= Math.max(60, v.collisionSeconds + 40) * 20) {
             chooseImpact();
         }
         if (state.remainingTicks <= v.stormSeconds * 20) {
@@ -227,9 +231,28 @@ public class IncursionManager {
             }
             ImpactEffects.lightning(server, v.destroyTerrain);
         }
-        if (v.destroyTerrain && state.hasImpact && state.remainingTicks <= v.contactSeconds * 20) {
+        if (v.destroyTerrain && state.hasImpact && state.remainingTicks <= v.collisionSeconds * 20) {
             ImpactEffects.crater(server.getWorld(state.impactDim), state, tickCounter);
         }
+    }
+
+    private static void beginSpace() {
+        state.phase = Phase.CINEMATIC;
+        state.elapsedTicks = 0;
+        state.cinematicTicks = Math.max(8, state.visual.spaceSeconds) * 20;
+        broadcast();
+    }
+
+    /** O Mundo Bélico é a segunda chance: nele não acontece incursão. */
+    public static boolean locked() {
+        return RealityData.get(server).warWorld;
+    }
+
+    public static void unlock() {
+        RealityData data = RealityData.get(server);
+        data.warWorld = false;
+        data.markDirty();
+        resetAuto();
     }
 
     private static void morning() {
@@ -251,11 +274,17 @@ public class IncursionManager {
         tickCounter++;
         if (state.phase == Phase.COUNTDOWN) {
             if (--state.remainingTicks <= -state.visual.aftermathSeconds * 20) {
-                finish();
+                beginSpace();
                 return;
             }
             countdownEffects();
             if (tickCounter % 20 == 0) {
+                broadcast();
+            }
+        } else if (state.phase == Phase.CINEMATIC) {
+            if (++state.elapsedTicks >= state.cinematicTicks) {
+                finish();
+            } else if (tickCounter % 20 == 0) {
                 broadcast();
             }
         } else if (tickCounter % 20 == 0) {
@@ -327,11 +356,15 @@ public class IncursionManager {
     /** Ninguém vê tela de morte por causa do evento. */
     @SubscribeEvent
     public void onAttack(LivingAttackEvent event) {
-        if (server == null || state.phase != Phase.COUNTDOWN || state.visual == null
+        if (server == null || state.phase == Phase.IDLE || state.visual == null
                 || !(event.getEntityLiving() instanceof EntityPlayerMP)) {
             return;
         }
-        boolean impact = state.remainingTicks <= state.visual.contactSeconds * 20;
+        if (state.phase == Phase.CINEMATIC) {
+            event.setCanceled(true);
+            return;
+        }
+        boolean impact = state.remainingTicks <= state.visual.collisionSeconds * 20;
         boolean fire = state.remainingTicks <= state.visual.stormSeconds * 20 && event.getSource().isFireDamage();
         if (impact || fire) {
             event.setCanceled(true);

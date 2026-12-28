@@ -18,7 +18,7 @@ import java.util.List;
 
 public class CommandIncursion extends CommandBase {
     private static final String USAGE =
-            "/Incursion <realidade1> <realidade2> <tempo> | /Incursion [tempo] | cancel | status | force | reload";
+            "/Incursion <realidade1> <realidade2> <tempo> | /Incursion [tempo] | cancel | status | force | reload | reset";
 
     @Override
     public String getName() {
@@ -55,6 +55,10 @@ public class CommandIncursion extends CommandBase {
                 } else {
                     reply(sender, title(state) + " - restam " + TimeParser.format(Math.max(0, (state.remainingTicks + 19) / 20)));
                 }
+                return;
+            case "reset":
+                IncursionManager.unlock();
+                reply(sender, "Incursões liberadas novamente (modo de teste).");
                 return;
             case "cancel":
                 requireActive();
@@ -94,6 +98,9 @@ public class CommandIncursion extends CommandBase {
         if (IncursionManager.active()) {
             throw new CommandException("Já existe uma incursão. Use /Incursion cancel.");
         }
+        if (IncursionManager.locked()) {
+            throw new CommandException("O Mundo Bélico não sofre incursões. Para testar: /Incursion reset");
+        }
         try {
             String codeA = RealityCode.display(a);
             String codeB = RealityCode.display(b);
@@ -122,7 +129,7 @@ public class CommandIncursion extends CommandBase {
     public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, BlockPos pos) {
         if (args.length == 1) {
             List<String> options = new ArrayList<>(IncursionConfig.get().realities.keySet());
-            Collections.addAll(options, "cancel", "status", "force", "reload");
+            Collections.addAll(options, "cancel", "status", "force", "reload", "reset");
             return getListOfStringsMatchingLastWord(args, options);
         }
         if (args.length == 2) {

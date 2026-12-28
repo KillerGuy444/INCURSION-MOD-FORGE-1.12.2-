@@ -54,7 +54,7 @@ public class ClientIncursion {
             return;
         }
         // o trecho termina no instante em que o planeta toca o chão
-        int left = state.remainingTicks - state.visual.contactSeconds * 20;
+        int left = state.remainingTicks - state.visual.collisionSeconds * 20;
         if (left <= 0) {
             stopMusic();
         } else if (!musicDone && left <= state.visual.musicSeconds * 20) {
@@ -89,6 +89,7 @@ public class ClientIncursion {
     public static void apply(IncursionState incoming) {
         Phase old = state.phase;
         if (incoming.phase == Phase.OUTRO) {
+            closeScreen();
             ClientEffects.clear();
             outroTicks = OUTRO_LENGTH;
             state = incoming;
@@ -102,9 +103,21 @@ public class ClientIncursion {
         if (old != incoming.phase) {
             if (incoming.phase == Phase.COUNTDOWN) {
                 sound(SoundEvents.ENTITY_WITHER_SPAWN, 0.6F);
+            } else if (incoming.phase == Phase.CINEMATIC) {
+                sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5F);
+                sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.5F);
+                Minecraft.getMinecraft().displayGuiScreen(new CinematicScreen());
             } else if (incoming.phase == Phase.IDLE) {
                 ClientEffects.clear();
+                closeScreen();
             }
+        }
+    }
+
+    private static void closeScreen() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.currentScreen instanceof CinematicScreen) {
+            mc.displayGuiScreen(null);
         }
     }
 
@@ -145,6 +158,18 @@ public class ClientIncursion {
                 sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.5F + (float) p * 0.4F);
             }
             ClientEffects.tick(state);
+        } else if (state.phase == Phase.CINEMATIC) {
+            state.elapsedTicks++;
+            if (state.elapsedTicks == (int) (state.cinematicTicks * CinematicScreen.EXPLODE)) {
+                sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5F);
+                sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.8F);
+            }
+            if (state.elapsedTicks == (int) (state.cinematicTicks * CinematicScreen.GATHER)) {
+                sound(SoundEvents.BLOCK_PORTAL_TRIGGER, 0.6F);
+            }
+            if (!(mc.currentScreen instanceof CinematicScreen)) {
+                mc.displayGuiScreen(new CinematicScreen());
+            }
         } else if (state.phase == Phase.OUTRO) {
             if (--outroTicks <= 0) {
                 state = new IncursionState();
@@ -179,7 +204,7 @@ public class ClientIncursion {
         }
         // tremores só na segunda metade, cada vez mais fortes
         double k = Math.max(0, progress(0) - 0.5) * 2;
-        double hit = state.remainingTicks <= state.visual.contactSeconds * 20 ? 0.35 : 0;
+        double hit = state.remainingTicks <= state.visual.collisionSeconds * 20 ? 0.35 : 0;
         float amount = (float) ((k * k * 0.25 + hit) * state.visual.cameraShake);
         double time = clientTicks + event.getRenderPartialTicks();
         event.setYaw(event.getYaw() + (float) Math.sin(time * 2.3) * amount);

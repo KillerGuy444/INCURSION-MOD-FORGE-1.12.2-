@@ -87,10 +87,10 @@ final class ClientEffects {
         VisualSettings v = s.visual;
         Minecraft mc = Minecraft.getMinecraft();
         if (v == null || !s.hasImpact || mc.player == null || mc.player.dimension != s.impactDim
-                || s.remainingTicks > v.contactSeconds * 20) {
+                || s.remainingTicks > v.collisionSeconds * 20) {
             return;
         }
-        double impact = PlanetPath.impact(s.remainingTicks, v.contactSeconds * 20, v.aftermathSeconds * 20);
+        double impact = PlanetPath.impact(s.remainingTicks, v.collisionSeconds * 20, v.aftermathSeconds * 20);
         double crater = PlanetPath.craterRadius(impact, v.craterRadius);
         for (int i = 0; i < 12 && DEBRIS.size() < 700; i++) {
             double angle = RANDOM.nextDouble() * Math.PI * 2;

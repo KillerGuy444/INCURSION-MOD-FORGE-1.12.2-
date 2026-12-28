@@ -24,8 +24,10 @@ public class VisualSettings {
     public float musicSeconds = 40F;
     public float musicVolume = 0.5F;
     /** O planeta toca o chão quando faltarem estes segundos. */
-    public int contactSeconds = 20;
-    public float planetRadius = 56F;
+    public int collisionSeconds = 28;
+    public float invaderRadius = 130F;
+    /** Duração da cena no espaço. */
+    public int spaceSeconds = 16;
     /** Distância do ponto de impacto até o jogador, em blocos. */
     public int impactDistance = 90;
     /** false = sem cratera, lava nem fogo. */

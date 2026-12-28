@@ -1,6 +1,5 @@
 package br.ara.incursion.client;
 
-import br.ara.incursion.config.PlanetStyle;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -173,16 +172,15 @@ final class VoxelPlanet {
     }
 
     /**
-     * @param impact 0 = inteiro; de 0 a 1 os pedaços de baixo para cima vão se soltando
-     * @param duration duração do impacto em ticks
+     * @param tint2 cor de metade dos pedaços (null = tudo com tint)
+     * @param burst 0 = inteiro; até 1 os pedaços se soltam, começando pelo lado +x
+     * @param gather de 0 a 1 os pedaços espalhados se juntam (1 = inteiro)
      */
-    static void render(PlanetStyle style, double cx, double cy, double cz, double radius, float spin,
-                       double impact, double duration) {
+    static void render(float[] tint, float[] tint2, double cx, double cy, double cz, double radius, float spin,
+                       double burst, double gather) {
         if (clusters == null) {
             build();
         }
-        float[] tint = PlanetMesh.rgb(style.atmosphereColor);
-        float tr = 0.75F + 0.25F * tint[0], tg = 0.75F + 0.25F * tint[1], tb = 0.75F + 0.25F * tint[2];
         Minecraft.getMinecraft().getTextureManager().bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
         GlStateManager.enableTexture2D();
         GlStateManager.disableBlend();
@@ -198,15 +196,23 @@ final class VoxelPlanet {
         GlStateManager.rotate(spin, 0, 1, 0);
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buffer = tess.getBuffer();
+        int index = 0;
         for (Cluster c : clusters) {
-            double breaksAt = 0.03 + 0.8 * Math.max(0, Math.min(1, (c.y + MAX) / SIZE));
-            double t = Math.max(0, impact - breaksAt) * duration;
+            float[] color = tint2 != null && (index++ & 1) == 0 ? tint2 : tint;
+            double length = Math.sqrt(c.x * c.x + c.y * c.y + c.z * c.z) + 1;
+            double breaksAt = 0.45 * (1 - c.x / length) / 2;
+            double t = Math.max(0, burst - breaksAt) * 100;
             GlStateManager.pushMatrix();
             if (t > 0) {
-                double flat = Math.sqrt(c.x * c.x + c.z * c.z) + 1;
-                GlStateManager.translate(c.x + c.x / flat * t * 0.22 * c.spread,
-                        c.y + t * 0.3 * c.spread - t * t * 0.004, c.z + c.z / flat * t * 0.22 * c.spread);
-                GlStateManager.rotate((float) (t * 2.5 * c.spread), c.z, 0.3F, -c.x);
+                GlStateManager.translate(c.x + c.x / length * t * 0.5 * c.spread,
+                        c.y + c.y / length * t * 0.5 * c.spread, c.z + c.z / length * t * 0.5 * c.spread);
+                GlStateManager.rotate((float) (t * 4 * c.spread), c.z, 0.3F, -c.x);
+                GlStateManager.translate(-c.x, -c.y, -c.z);
+            } else if (gather < 1) {
+                double away = Math.pow(1 - Math.min(1, gather * (0.7 + c.spread * 0.6)), 2);
+                GlStateManager.translate(c.x + c.x * away * 5 * c.spread, c.y + c.y * away * 5 * c.spread,
+                        c.z + c.z * away * 5 * c.spread);
+                GlStateManager.rotate((float) (away * 360 * c.spread), c.z, 0.3F, -c.x);
                 GlStateManager.translate(-c.x, -c.y, -c.z);
             }
             buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
@@ -215,7 +221,8 @@ final class VoxelPlanet {
                 for (int i = 0; i < 4; i++) {
                     buffer.pos(f.xyz[i * 3], f.xyz[i * 3 + 1], f.xyz[i * 3 + 2])
                             .tex(i == 0 || i == 3 ? s.getMinU() : s.getMaxU(), i < 2 ? s.getMinV() : s.getMaxV())
-                            .color(f.skin.r * f.light * tr, f.skin.g * f.light * tg, f.skin.b * f.light * tb, 1F)
+                            .color(f.skin.r * f.light * color[0], f.skin.g * f.light * color[1],
+                                    f.skin.b * f.light * color[2], 1F)
                             .endVertex();
                 }
             }

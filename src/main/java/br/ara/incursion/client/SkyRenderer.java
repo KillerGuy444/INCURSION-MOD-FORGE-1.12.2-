@@ -42,7 +42,7 @@ final class SkyRenderer {
             redSky(PlanetMesh.rgb(v.stormSkyColor), 0.8F * storm, distance * 1.04);
         }
 
-        planet(s, viewer, px, py, pz, distance * 1.3, partialTicks, time);
+        planet(s, viewer, px, py, pz, distance * 1.35, partialTicks, time);
         GlStateManager.translate(0, -viewer.getEyeHeight(), 0);
         ClientEffects.render(px, py, pz, partialTicks);
 
@@ -79,36 +79,44 @@ final class SkyRenderer {
     private static void planet(IncursionState s, Entity viewer, double px, double py, double pz,
                                double limit, float partialTicks, double time) {
         VisualSettings v = s.visual;
-        double az = Math.toRadians(v.skyAzimuth), el = Math.toRadians(v.skyElevation);
+        double az = Math.toRadians(v.skyAzimuth);
         double dirX = -Math.sin(az), dirZ = Math.cos(az);
         boolean fixed = s.hasImpact && viewer.dimension == s.impactDim;
-        double ix = fixed ? s.impactX : px + dirX * v.impactDistance;
-        double iy = fixed ? s.impactY : py;
-        double iz = fixed ? s.impactZ : pz + dirZ * v.impactDistance;
+        // "base" é o ponto de onde o planeta é visto nascendo
+        double bx = fixed ? s.impactX - dirX * v.impactDistance : px;
+        double by = fixed ? s.impactY : py;
+        double bz = fixed ? s.impactZ - dirZ * v.impactDistance : pz;
 
         double left = s.remainingTicks - partialTicks;
-        double contact = v.contactSeconds * 20;
-        double radius = v.planetRadius * s.styleB.sizeMultiplier;
-        double away = PlanetPath.distance(left, s.totalTicks, contact);
-        double after = v.aftermathSeconds * 20;
-        double impact = PlanetPath.impact(left, contact, after);
-        // atravessa o chão com força: no fim está mais da metade enterrado
-        double sink = 1.1 * radius * Math.pow(impact, 0.8);
+        double contact = v.collisionSeconds * 20;
+        double radius = v.invaderRadius * s.styleB.sizeMultiplier;
+        double p = 1 - Math.max(0, left - contact) / Math.max(1, s.totalTicks - contact);
+        p = Math.max(0, Math.min(1, p));
+        double impact = PlanetPath.impact(left, contact, v.aftermathSeconds * 20);
+
+        // nasce baixo no norte e vai subindo até vir de cima
+        double endDistance = Math.sqrt(v.impactDistance * (double) v.impactDistance + radius * radius);
+        double endElevation = Math.atan2(radius, v.impactDistance);
+        double start = Math.toRadians(5);
+        double elevation = start + (endElevation - start) * Math.pow(p, 1.4);
+        double away = endDistance + (900 - endDistance) * Math.pow(1 - p, 1.3);
+        // ao tocar, afunda só um pouco e continua inteiro
+        double sink = 0.1 * radius * Math.pow(impact, 0.8);
 
         // tudo relativo aos olhos da câmera
-        double x = ix + dirX * Math.cos(el) * away - px;
-        double y = iy + radius - sink + Math.sin(el) * away - (py + viewer.getEyeHeight());
-        double z = iz + dirZ * Math.cos(el) * away - pz;
+        double x = bx + dirX * Math.cos(elevation) * away - px;
+        double y = by + Math.sin(elevation) * away - sink - (py + viewer.getEyeHeight());
+        double z = bz + dirZ * Math.cos(elevation) * away - pz;
         // longe demais para o jogo desenhar: aproxima e encolhe, mantendo o tamanho na tela
         double k = Math.min(1, limit / (Math.sqrt(x * x + y * y + z * z) + radius));
         x *= k;
         y *= k;
         z *= k;
         radius *= k;
+        float[] c = PlanetMesh.rgb(s.styleB.atmosphereColor);
+        float[] tint = {0.75F + 0.25F * c[0], 0.75F + 0.25F * c[1], 0.75F + 0.25F * c[2]};
         float spin = (float) ((s.totalTicks - Math.max(left, contact)) * 0.08 * s.styleB.rotationSpeed);
-        VoxelPlanet.render(s.styleB, x, y, z, radius, spin, impact, contact + after);
-        if (impact == 0 && Math.sqrt(x * x + y * y + z * z) > radius * 1.4) {
-            PlanetMesh.atmosphere(s.styleB, x, y, z, radius * 1.12, 0, 0, 0, 0.6F);
-        }
+        VoxelPlanet.render(tint, null, x, y, z, radius, spin, 0, 1);
+        PlanetMesh.atmosphere(s.styleB, x, y, z, radius * 1.12, 0, 0, 0, 0.6F);
     }
 }
