@@ -16,6 +16,9 @@ public class IncursionState {
     public int elapsedTicks;
     public boolean hasImpact;
     public int impactX, impactY, impactZ, impactDim;
+    /** true quando a hitbox do planeta encostou no chão. */
+    public boolean collided;
+    public int collisionTicks;
     public PlanetStyle styleA;
     public PlanetStyle styleB;
     public VisualSettings visual;

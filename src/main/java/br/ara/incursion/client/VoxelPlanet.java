@@ -12,6 +12,7 @@ import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.init.Blocks;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.biome.BiomeColorHelper;
 import org.lwjgl.opengl.GL11;
 
@@ -169,6 +170,58 @@ final class VoxelPlanet {
         double nz = (z + 0.5) / len * 0.6 + side[2] * 0.4;
         f.light = (float) Math.min(1, 0.4 + 0.7 * Math.max(0, nx * -0.45 + ny * 0.5 + nz * 0.74));
         return f;
+    }
+
+    /** Planeta no céu do mundo; a base se despedaça conforme damage vai de 0 a 1. */
+    static void renderSky(float[] tint, float alpha, Vec3d center, double radius, float spin,
+                          double damage, double limit) {
+        if (clusters == null) {
+            build();
+        }
+        Minecraft.getMinecraft().getTextureManager().bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
+        GlStateManager.enableTexture2D();
+        GlStateManager.enableAlpha();
+        GlStateManager.disableCull();
+        GlStateManager.enableDepth();
+        GlStateManager.depthMask(true);
+        GlStateManager.enableBlend();
+        GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+        GlStateManager.color(1, 1, 1, 1);
+        double scale = radius / N;
+        double angle = Math.toRadians(spin), cos = Math.cos(angle), sin = Math.sin(angle);
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buffer = tess.getBuffer();
+        // 1ª passada grava só a profundidade, para a transparência não mostrar o lado de trás
+        for (int pass = 0; pass < 2; pass++) {
+            GlStateManager.colorMask(pass == 1, pass == 1, pass == 1, pass == 1);
+            buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+            for (Cluster c : clusters) {
+                double breaksAt = (c.y / N + 1) * 2.2 + (c.spread - 0.5) * 0.15;
+                double t = Math.max(0, damage - breaksAt) * 60;
+                double length = Math.sqrt(c.x * c.x + c.z * c.z) + 1;
+                double ox = c.x / length * t * 0.25 * c.spread;
+                double oy = t * 0.2 * c.spread - t * t * 0.006;
+                double oz = c.z / length * t * 0.25 * c.spread;
+                for (Face f : c.faces) {
+                    TextureAtlasSprite s = f.skin.sprite;
+                    for (int i = 0; i < 4; i++) {
+                        double lx = f.xyz[i * 3] + ox, ly = f.xyz[i * 3 + 1] + oy, lz = f.xyz[i * 3 + 2] + oz;
+                        double x = center.x + (lx * cos + lz * sin) * scale;
+                        double y = center.y + ly * scale;
+                        double z = center.z + (-lx * sin + lz * cos) * scale;
+                        double k = PlanetMesh.compress(x, y, z, limit);
+                        buffer.pos(x * k, y * k, z * k)
+                                .tex(i == 0 || i == 3 ? s.getMinU() : s.getMaxU(), i < 2 ? s.getMinV() : s.getMaxV())
+                                .color(f.skin.r * f.light * tint[0], f.skin.g * f.light * tint[1],
+                                        f.skin.b * f.light * tint[2], alpha)
+                                .endVertex();
+                    }
+                }
+            }
+            tess.draw();
+        }
+        GlStateManager.colorMask(true, true, true, true);
+        GlStateManager.disableBlend();
     }
 
     /**

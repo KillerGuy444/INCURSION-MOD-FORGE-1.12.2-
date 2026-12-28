@@ -15,5 +15,6 @@ public final class Network {
         CHANNEL.registerMessage(PacketState.Handler.class, PacketState.class, 0, Side.CLIENT);
         CHANNEL.registerMessage(PacketRegisterDimension.Handler.class, PacketRegisterDimension.class, 1, Side.CLIENT);
         CHANNEL.registerMessage(PacketStrike.Handler.class, PacketStrike.class, 2, Side.CLIENT);
+        CHANNEL.registerMessage(PacketFloat.Handler.class, PacketFloat.class, 3, Side.CLIENT);
     }
 }

@@ -2,6 +2,7 @@ package br.ara.incursion.client;
 
 import br.ara.incursion.network.IncursionState;
 import br.ara.incursion.network.IncursionState.Phase;
+import br.ara.incursion.util.PlanetPath;
 import br.ara.incursion.util.TimeParser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.audio.PositionedSoundRecord;
@@ -54,7 +55,7 @@ public class ClientIncursion {
             return;
         }
         // o trecho termina no instante em que o planeta toca o chão
-        int left = state.remainingTicks - state.visual.collisionSeconds * 20;
+        int left = state.collided ? 0 : state.remainingTicks - (int) PlanetPath.nominal(state.totalTicks);
         if (left <= 0) {
             stopMusic();
         } else if (!musicDone && left <= state.visual.musicSeconds * 20) {
@@ -121,6 +122,10 @@ public class ClientIncursion {
         }
     }
 
+    public static void floating(int x, int y, int z, int block) {
+        ClientEffects.floating(x, y, z, block);
+    }
+
     public static void strike(int x, int y, int z) {
         ClientEffects.strike(x, y, z);
     }
@@ -150,8 +155,7 @@ public class ClientIncursion {
         tickMusic(mc);
         wind(mc);
         if (state.phase == Phase.COUNTDOWN) {
-            int end = state.visual == null ? 0 : -state.visual.aftermathSeconds * 20;
-            state.remainingTicks = Math.max(end, state.remainingTicks - 1);
+            state.remainingTicks = Math.max(0, state.remainingTicks - 1);
             double p = progress(0);
             int interval = (int) (200 - 160 * p);
             if (clientTicks % Math.max(1, interval) == 0) {
@@ -180,7 +184,7 @@ public class ClientIncursion {
     @SubscribeEvent
     public void onWorldRender(RenderWorldLastEvent event) {
         if (state.phase == Phase.COUNTDOWN) {
-            SkyRenderer.render(state, event.getPartialTicks(), clientTicks + event.getPartialTicks());
+            SkyRenderer.render(state, event.getPartialTicks());
         }
     }
 
@@ -204,7 +208,7 @@ public class ClientIncursion {
         }
         // tremores só na segunda metade, cada vez mais fortes
         double k = Math.max(0, progress(0) - 0.5) * 2;
-        double hit = state.remainingTicks <= state.visual.collisionSeconds * 20 ? 0.35 : 0;
+        double hit = state.collided ? 0.35 : 0;
         float amount = (float) ((k * k * 0.25 + hit) * state.visual.cameraShake);
         double time = clientTicks + event.getRenderPartialTicks();
         event.setYaw(event.getYaw() + (float) Math.sin(time * 2.3) * amount);
@@ -223,7 +227,7 @@ public class ClientIncursion {
         int width = res.getScaledWidth();
         // clarão: cobre o último segundo e meio e a troca de mundo
         float flash = state.phase == Phase.OUTRO ? Math.min(1, outroTicks * 1.5F / OUTRO_LENGTH)
-                : Math.max(0, 1 - (state.remainingTicks + state.visual.aftermathSeconds * 20) / 30F);
+                : Math.max(0, 1 - state.remainingTicks / 30F);
         if (flash > 0.02F) {
             Gui.drawRect(0, 0, width, res.getScaledHeight(), (int) (flash * 255) << 24 | 0xFFF4E0);
         }

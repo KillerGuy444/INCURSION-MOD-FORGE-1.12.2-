@@ -7,13 +7,16 @@ import br.ara.incursion.network.IncursionState.Phase;
 import br.ara.incursion.network.Network;
 import br.ara.incursion.network.PacketRegisterDimension;
 import br.ara.incursion.network.PacketState;
+import br.ara.incursion.util.PlanetPath;
 import br.ara.incursion.util.RealityCode;
 import br.ara.incursion.util.TimeParser;
 import br.ara.incursion.world.ModDimensions;
 import br.ara.incursion.world.RealityWorldProvider;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.init.SoundEvents;
 import net.minecraft.network.play.server.SPacketTitle;
+import net.minecraft.util.SoundCategory;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.text.TextComponentString;
@@ -90,17 +93,18 @@ public class IncursionManager {
     }
 
     /** Pula para poucos segundos antes do planeta tocar o chão. */
+    /** Pula para 5 segundos antes da chegada do planeta. */
     public static void force() {
-        if (state.phase == Phase.COUNTDOWN && state.visual != null) {
-            int target = state.visual.collisionSeconds * 20 + 60;
+        if (state.phase == Phase.COUNTDOWN) {
+            int target = (int) PlanetPath.nominal(state.totalTicks) + 100;
             if (state.remainingTicks > target) {
                 state.remainingTicks = target;
-                chooseImpact();
                 broadcast();
             }
         }
     }
 
+    /** O ponto de impacto é fixado uma única vez, no começo. */
     private static void chooseImpact() {
         if (state.hasImpact) {
             return;
@@ -108,9 +112,7 @@ public class IncursionManager {
         for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
             WorldServer world = player.getServerWorld();
             if (world.provider.isSurfaceWorld()) {
-                double az = Math.toRadians(state.visual.skyAzimuth);
-                BlockPos column = new BlockPos(player.posX - Math.sin(az) * state.visual.impactDistance, 0,
-                        player.posZ + Math.cos(az) * state.visual.impactDistance);
+                BlockPos column = new BlockPos(player.posX, 0, player.posZ - state.visual.invaderOffset);
                 BlockPos ground = world.getHeight(column);
                 state.impactX = ground.getX();
                 state.impactY = ground.getY() > 0 ? ground.getY() : (int) player.posY;
@@ -150,7 +152,7 @@ public class IncursionManager {
             if (player.isEntityAlive()) {
                 RealityTransfer.send(player, target, true);
                 player.connection.sendPacket(new SPacketTitle(SPacketTitle.Type.TITLE,
-                        new TextComponentString("§cMundo Bélico")));
+                        new TextComponentString("§fMundo Bélico")));
             }
         }
         state.phase = Phase.OUTRO;
@@ -222,17 +224,31 @@ public class IncursionManager {
 
     private static void countdownEffects() {
         VisualSettings v = state.visual;
-        if (state.remainingTicks <= Math.max(60, v.collisionSeconds + 40) * 20) {
-            chooseImpact();
-        }
+        chooseImpact();
         if (state.remainingTicks <= v.stormSeconds * 20) {
             if (tickCounter % 20 == 0) {
                 setStorm(true);
             }
             ImpactEffects.lightning(server, v.destroyTerrain);
         }
-        if (v.destroyTerrain && state.hasImpact && state.remainingTicks <= v.collisionSeconds * 20) {
-            ImpactEffects.crater(server.getWorld(state.impactDim), state, tickCounter);
+        if (!state.hasImpact) {
+            return;
+        }
+        WorldServer world = server.getWorld(state.impactDim);
+        double toImpact = state.remainingTicks - PlanetPath.nominal(state.totalTicks);
+        // no último minuto antes do choque, o chão começa a flutuar
+        if (v.destroyTerrain && toImpact <= 1200) {
+            ImpactEffects.levitate(server, Math.min(1, 1 - toImpact / 1200));
+        }
+        if (!state.collided && ImpactEffects.touches(world, state)) {
+            state.collided = true;
+            state.collisionTicks = state.remainingTicks;
+            world.playSound(null, new BlockPos(state.impactX, state.impactY, state.impactZ),
+                    SoundEvents.ENTITY_GENERIC_EXPLODE, SoundCategory.WEATHER, 20F, 0.5F);
+            broadcast();
+        }
+        if (v.destroyTerrain && state.collided) {
+            ImpactEffects.destroy(world, state);
         }
     }
 
@@ -273,7 +289,7 @@ public class IncursionManager {
         }
         tickCounter++;
         if (state.phase == Phase.COUNTDOWN) {
-            if (--state.remainingTicks <= -state.visual.aftermathSeconds * 20) {
+            if (--state.remainingTicks <= 0) {
                 beginSpace();
                 return;
             }
@@ -364,7 +380,7 @@ public class IncursionManager {
             event.setCanceled(true);
             return;
         }
-        boolean impact = state.remainingTicks <= state.visual.collisionSeconds * 20;
+        boolean impact = state.collided;
         boolean fire = state.remainingTicks <= state.visual.stormSeconds * 20 && event.getSource().isFireDamage();
         if (impact || fire) {
             event.setCanceled(true);

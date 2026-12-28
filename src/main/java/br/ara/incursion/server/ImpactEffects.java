@@ -3,9 +3,12 @@ package br.ara.incursion.server;
 import br.ara.incursion.config.VisualSettings;
 import br.ara.incursion.network.IncursionState;
 import br.ara.incursion.network.Network;
+import br.ara.incursion.network.PacketFloat;
 import br.ara.incursion.network.PacketStrike;
 import br.ara.incursion.util.PlanetPath;
+import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.SoundEvents;
@@ -18,19 +21,24 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
-/** Raios, fogo, cratera e lava. Tudo aqui altera o mundo de verdade. */
+/** Raios, blocos flutuantes, cratera e rachaduras. Tudo aqui altera o mundo de verdade. */
 final class ImpactEffects {
+    private static final int CRACKS = 7, CRACK_LENGTH = 180;
     private static final Random RANDOM = new Random();
     private static final List<int[]> columns = new ArrayList<>();
     private static int next;
-    private static int fissure;
+    private static int crack;
 
     private ImpactEffects() {}
 
     static void reset() {
         columns.clear();
         next = 0;
-        fissure = 0;
+        crack = 0;
+    }
+
+    private static boolean natural(Material m) {
+        return m == Material.GRASS || m == Material.GROUND || m == Material.ROCK || m == Material.SAND;
     }
 
     static void lightning(MinecraftServer server, boolean burn) {
@@ -47,34 +55,72 @@ final class ImpactEffects {
                 continue;
             }
             BlockPos pos = world.getHeight(column);
-            Network.CHANNEL.sendToDimension(new PacketStrike(pos.getX(), pos.getY(), pos.getZ()),
-                    player.dimension);
+            Network.CHANNEL.sendToDimension(new PacketStrike(pos.getX(), pos.getY(), pos.getZ()), player.dimension);
             world.playSound(null, pos, SoundEvents.ENTITY_LIGHTNING_THUNDER, SoundCategory.WEATHER, 6F, 0.7F);
             if (burn) {
-                ignite(world, pos);
+                // netherrack embaixo mantém o fogo aceso mesmo com chuva
+                if (natural(world.getBlockState(pos.down()).getMaterial())) {
+                    world.setBlockState(pos.down(), Blocks.NETHERRACK.getDefaultState(), 2);
+                }
+                if (world.isAirBlock(pos) && Blocks.FIRE.canPlaceBlockAt(world, pos)) {
+                    world.setBlockState(pos, Blocks.FIRE.getDefaultState(), 3);
+                }
             }
         }
     }
 
-    private static void ignite(WorldServer world, BlockPos pos) {
-        BlockPos ground = pos.down();
-        Material material = world.getBlockState(ground).getMaterial();
-        // netherrack embaixo mantém o fogo aceso mesmo com chuva
-        if (material == Material.GRASS || material == Material.GROUND || material == Material.ROCK
-                || material == Material.SAND) {
-            world.setBlockState(ground, Blocks.NETHERRACK.getDefaultState(), 2);
-        }
-        if (world.isAirBlock(pos) && Blocks.FIRE.canPlaceBlockAt(world, pos)) {
-            world.setBlockState(pos, Blocks.FIRE.getDefaultState(), 3);
+    /** @param strength 0 a 1: quantos blocos se soltam do chão. */
+    static void levitate(MinecraftServer server, double strength) {
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
+            WorldServer world = player.getServerWorld();
+            if (!world.provider.isSurfaceWorld()) {
+                continue;
+            }
+            double amount = 5 * strength * strength + 0.05;
+            int count = (int) amount + (RANDOM.nextDouble() < amount % 1 ? 1 : 0);
+            for (int i = 0; i < count; i++) {
+                BlockPos column = new BlockPos(player.posX + RANDOM.nextInt(81) - 40, 0,
+                        player.posZ + RANDOM.nextInt(81) - 40);
+                if (!world.isBlockLoaded(column)) {
+                    continue;
+                }
+                BlockPos pos = world.getHeight(column).down();
+                IBlockState state = world.getBlockState(pos);
+                // nunca leva baús, construções de madeira ou o chão sob o jogador
+                if (!natural(state.getMaterial()) || state.getBlock().hasTileEntity(state)
+                        || player.getDistanceSqToCenter(pos) < 9) {
+                    continue;
+                }
+                world.setBlockState(pos, Blocks.AIR.getDefaultState(), 2);
+                Network.CHANNEL.sendToDimension(
+                        new PacketFloat(pos.getX(), pos.getY(), pos.getZ(), Block.getStateId(state)), player.dimension);
+            }
         }
     }
 
-    /** Cratera que cresce do centro para fora, com rachaduras de lava na frente dela. */
-    static void crater(WorldServer world, IncursionState state, int tick) {
+    /** A "hitbox": a esfera do planeta encostou em algum ponto do terreno? */
+    static boolean touches(WorldServer world, IncursionState state) {
+        double radius = state.visual.invaderSize;
+        double bottom = state.impactY + PlanetPath.bottom(state.remainingTicks, state.totalTicks);
+        for (int dx = -64; dx <= 64; dx += 8) {
+            for (int dz = -64; dz <= 64; dz += 8) {
+                BlockPos column = new BlockPos(state.impactX + dx, 0, state.impactZ + dz);
+                if (dx * dx + dz * dz < radius * radius && world.isBlockLoaded(column)) {
+                    double surface = bottom + radius - Math.sqrt(radius * radius - dx * dx - dz * dz);
+                    if (world.getHeight(column).getY() >= surface) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    static void destroy(WorldServer world, IncursionState state) {
         VisualSettings v = state.visual;
         int max = Math.max(16, Math.min(96, v.craterRadius));
-        double impact = PlanetPath.impact(state.remainingTicks, v.collisionSeconds * 20, v.aftermathSeconds * 20);
-        double current = PlanetPath.craterRadius(impact, max);
+        double damage = PlanetPath.damage(state.remainingTicks, state.collisionTicks);
+        double current = PlanetPath.craterRadius(damage, max);
         if (columns.isEmpty()) {
             for (int x = -max; x <= max; x++) {
                 for (int z = -max; z <= max; z++) {
@@ -85,7 +131,7 @@ final class ImpactEffects {
             }
             columns.sort((a, b) -> Integer.compare(a[0] * a[0] + a[1] * a[1], b[0] * b[0] + b[1] * b[1]));
         }
-        int budget = 1500;
+        int budget = 1200;
         while (budget > 0 && next < columns.size()) {
             int[] c = columns.get(next);
             double d2 = c[0] * c[0] + c[1] * c[1];
@@ -94,40 +140,38 @@ final class ImpactEffects {
             }
             next++;
             int depth = (int) (30 * (1 - d2 / (max * max))) + 2 + RANDOM.nextInt(3);
-            budget -= carve(world, state, state.impactX + c[0], state.impactZ + c[1], depth, 4);
+            budget -= trench(world, state.impactX + c[0], state.impactZ + c[1],
+                    Math.max(8, state.impactY - depth), state.impactY + 48, RANDOM.nextInt(4) == 0);
         }
-        while (fissure < current * 1.45) {
-            fissure++;
-            for (int ray = 0; ray < 9; ray++) {
-                double angle = ray * Math.PI * 2 / 9 + Math.sin(fissure * 0.17 + ray) * 0.18;
-                int x = state.impactX + (int) (Math.cos(angle) * fissure);
-                int z = state.impactZ + (int) (Math.sin(angle) * fissure);
-                carve(world, state, x, z, 9, 1);
-                carve(world, state, x + 1, z, 7, 1);
-            }
-        }
-        if (tick % 2 == 0) {
-            double angle = RANDOM.nextDouble() * Math.PI * 2;
-            double distance = current + 1 + RANDOM.nextInt(6);
-            BlockPos column = new BlockPos(state.impactX + Math.cos(angle) * distance, 0,
-                    state.impactZ + Math.sin(angle) * distance);
-            if (world.isBlockLoaded(column)) {
-                BlockPos pos = world.getHeight(column);
-                if (world.isAirBlock(pos)) {
-                    world.setBlockState(pos, Blocks.FLOWING_LAVA.getDefaultState(), 3);
+        // rachaduras gigantes: atravessam a pedra, com obsidiana e lava no fundo
+        int goal = (int) (CRACK_LENGTH * Math.min(1, damage * 1.3));
+        for (int step = 0; step < 2 && crack < goal; step++) {
+            crack++;
+            int width = 2 + (int) (6 * (1 - crack / (double) CRACK_LENGTH));
+            for (int i = 0; i < CRACKS; i++) {
+                // a primeira rachadura vai na direção do jogador (sul)
+                double angle = Math.PI / 2 + i * Math.PI * 2 / CRACKS + Math.sin(crack * 0.09 + i * 2) * 0.12;
+                double cx = state.impactX + Math.cos(angle) * crack + Math.sin(crack * 0.45 + i) * 2;
+                double cz = state.impactZ + Math.sin(angle) * crack;
+                for (int w = -width / 2; w <= width / 2; w++) {
+                    int x = (int) Math.floor(cx - Math.sin(angle) * w);
+                    int z = (int) Math.floor(cz + Math.cos(angle) * w);
+                    trench(world, x, z, Math.max(9, state.impactY - 52), state.impactY + 48, true);
                 }
             }
         }
     }
 
-    /** Remove uma coluna até a profundidade pedida e devolve quantos blocos mudaram. */
-    private static int carve(WorldServer world, IncursionState state, int x, int z, int depth, int lavaChance) {
+    /** Abre uma coluna até o fundo e devolve quantos blocos mudaram. */
+    private static int trench(WorldServer world, int x, int z, int bottom, int limit, boolean lava) {
         BlockPos column = new BlockPos(x, 0, z);
         if (!world.isBlockLoaded(column)) {
             return 1;
         }
-        int bottom = Math.max(5, state.impactY - depth);
-        int top = Math.min(world.getHeight(column).getY(), state.impactY + 48);
+        int top = Math.min(world.getHeight(column).getY(), limit);
+        if (top <= bottom) {
+            return 1;
+        }
         int changed = 1;
         for (int y = top; y >= bottom; y--) {
             BlockPos p = new BlockPos(x, y, z);
@@ -136,9 +180,9 @@ final class ImpactEffects {
                 changed++;
             }
         }
-        if (top >= bottom && (lavaChance == 1 || RANDOM.nextInt(lavaChance) == 0)) {
-            world.setBlockState(new BlockPos(x, bottom - 1, z),
-                    (RANDOM.nextBoolean() ? Blocks.LAVA : Blocks.MAGMA).getDefaultState(), 2);
+        world.setBlockState(new BlockPos(x, bottom - 1, z), Blocks.OBSIDIAN.getDefaultState(), 2);
+        if (lava) {
+            world.setBlockState(new BlockPos(x, bottom, z), Blocks.LAVA.getDefaultState(), 2);
         }
         return changed;
     }

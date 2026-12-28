@@ -25,15 +25,15 @@ public class VisualSettings {
     public float musicVolume = 0.5F;
     /** O planeta toca o chão quando faltarem estes segundos. */
     public int collisionSeconds = 28;
-    public float invaderRadius = 130F;
+    public float invaderSize = 200F;
+    /** Distância (ao norte) do ponto de impacto no início. */
+    public int invaderOffset = 140;
     /** Duração da cena no espaço. */
     public int spaceSeconds = 16;
     /** Distância do ponto de impacto até o jogador, em blocos. */
     public int impactDistance = 90;
     /** false = sem cratera, lava nem fogo. */
     public boolean destroyTerrain = true;
-    /** Segundos de destruição depois do 00:00, antes do clarão. */
-    public int aftermathSeconds = 10;
     /** Raio da cratera. Diminua se o jogo travar. */
     public int craterRadius = 60;
 

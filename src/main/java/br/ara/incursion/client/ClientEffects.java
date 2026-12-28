@@ -31,6 +31,8 @@ final class ClientEffects {
         float size;
         int age;
         IBlockState block;
+        /** flutua para o céu em vez de cair */
+        boolean rising;
     }
 
     private static final class Bolt {
@@ -56,6 +58,21 @@ final class ClientEffects {
         BOLTS.add(bolt);
     }
 
+    static void floating(int x, int y, int z, int block) {
+        if (DEBRIS.size() >= 900) {
+            return;
+        }
+        Debris d = new Debris();
+        d.x = d.px = x + 0.5;
+        d.y = d.py = y + 0.5;
+        d.z = d.pz = z + 0.5;
+        d.my = 0.02 + RANDOM.nextDouble() * 0.05;
+        d.size = 1F;
+        d.rising = true;
+        d.block = net.minecraft.block.Block.getStateById(block);
+        DEBRIS.add(d);
+    }
+
     private static IBlockState randomBlock() {
         IBlockState stone = Blocks.STONE.getDefaultState();
         IBlockState[] blocks = {Blocks.GRASS.getDefaultState(), Blocks.DIRT.getDefaultState(), stone,
@@ -79,20 +96,19 @@ final class ClientEffects {
             d.x += d.mx;
             d.y += d.my;
             d.z += d.mz;
-            d.my -= 0.035;
-            if (++d.age > 110) {
+            d.my += d.rising ? 0.002 : -0.035;
+            if (++d.age > (d.rising ? 320 : 110)) {
                 it.remove();
             }
         }
         VisualSettings v = s.visual;
         Minecraft mc = Minecraft.getMinecraft();
-        if (v == null || !s.hasImpact || mc.player == null || mc.player.dimension != s.impactDim
-                || s.remainingTicks > v.collisionSeconds * 20) {
+        if (v == null || !s.collided || mc.player == null || mc.player.dimension != s.impactDim) {
             return;
         }
-        double impact = PlanetPath.impact(s.remainingTicks, v.collisionSeconds * 20, v.aftermathSeconds * 20);
-        double crater = PlanetPath.craterRadius(impact, v.craterRadius);
-        for (int i = 0; i < 12 && DEBRIS.size() < 700; i++) {
+        double damage = PlanetPath.damage(s.remainingTicks, s.collisionTicks);
+        double crater = PlanetPath.craterRadius(damage, v.craterRadius);
+        for (int i = 0; i < 12 && DEBRIS.size() < 900; i++) {
             double angle = RANDOM.nextDouble() * Math.PI * 2;
             double speed = 0.2 + RANDOM.nextDouble() * 0.9;
             Debris d = new Debris();
@@ -119,7 +135,7 @@ final class ClientEffects {
             GlStateManager.pushMatrix();
             GlStateManager.translate(d.px + (d.x - d.px) * partialTicks - camX,
                     d.py + (d.y - d.py) * partialTicks - camY, d.pz + (d.z - d.pz) * partialTicks - camZ);
-            GlStateManager.rotate((d.age + partialTicks) * 9, 1, 0.6F, 0.3F);
+            GlStateManager.rotate((d.age + partialTicks) * (d.rising ? 1 : 9), 1, 0.6F, 0.3F);
             GlStateManager.scale(d.size, d.size, d.size);
             renderer.renderBlockBrightness(d.block, 1F);
             GlStateManager.popMatrix();

@@ -44,7 +44,7 @@ public class CinematicScreen extends GuiScreen {
             GlStateManager.pushMatrix();
             GlStateManager.translate(width / 2F, height * 0.13F, 0);
             GlStateManager.scale(3.5F, 3.5F, 1);
-            drawCenteredString(fontRenderer, "Mundo Bélico", 0, 0, (int) (title * 255) << 24 | 0xFF5533);
+            drawCenteredString(fontRenderer, "Mundo Bélico", 0, 0, (int) (title * 255) << 24 | 0xFFFFFF);
             GlStateManager.popMatrix();
         }
         // clarão na entrada, na explosão e na saída
@@ -112,7 +112,7 @@ public class CinematicScreen extends GuiScreen {
         }
         if (gather > 0) {
             // pedaços dos dois mundos são puxados e formam o novo planeta
-            float[] war = {1F, 0.6F, 0.5F};
+            float[] war = {0.75F, 0.85F, 1F};
             float[] ash = {0.6F, 0.55F, 0.6F};
             double radius = R * 1.4;
             VoxelPlanet.render(war, ash, 0, 0, 0, radius, (float) (time * 0.4), 0, gather);
@@ -120,7 +120,7 @@ public class CinematicScreen extends GuiScreen {
                 PlanetMesh.glow(0, 0, 0, radius * (0.4 + 0.5 * gather), fire, (float) (0.3 * (1 - gather)));
             } else {
                 PlanetStyle glow = new PlanetStyle();
-                glow.atmosphereColor = "#FF4422";
+                glow.atmosphereColor = "#3388FF";
                 PlanetMesh.atmosphere(glow, 0, 0, 0, radius * 1.12, ex, ey, ez, 0.8F);
             }
         }

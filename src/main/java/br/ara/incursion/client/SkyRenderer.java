@@ -5,26 +5,26 @@ import br.ara.incursion.network.IncursionState;
 import br.ara.incursion.util.PlanetPath;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.entity.Entity;
+import net.minecraft.util.math.Vec3d;
 import org.lwjgl.opengl.GL11;
 
-/** Planeta invasor no céu durante a contagem regressiva. */
+/** Céu durante a contagem. O planeta tem posição fixa no mundo e não acompanha o jogador. */
 final class SkyRenderer {
     private SkyRenderer() {}
 
-    static void render(IncursionState s, float partialTicks, double time) {
+    static void render(IncursionState s, float partialTicks) {
         Minecraft mc = Minecraft.getMinecraft();
         Entity viewer = mc.getRenderViewEntity();
         if (viewer == null || s.visual == null) {
             return;
         }
         VisualSettings v = s.visual;
-        double distance = Math.max(64, mc.gameSettings.renderDistanceChunks * 16);
-        // posição do jogador interpolada: é a origem do desenho do mundo
+        double view = Math.max(64, mc.gameSettings.renderDistanceChunks * 16);
         double px = viewer.lastTickPosX + (viewer.posX - viewer.lastTickPosX) * partialTicks;
         double py = viewer.lastTickPosY + (viewer.posY - viewer.lastTickPosY) * partialTicks;
         double pz = viewer.lastTickPosZ + (viewer.posZ - viewer.lastTickPosZ) * partialTicks;
@@ -39,14 +39,38 @@ final class SkyRenderer {
 
         float storm = ClientIncursion.storm();
         if (storm > 0) {
-            redSky(PlanetMesh.rgb(v.stormSkyColor), 0.8F * storm, distance * 1.04);
+            redSky(PlanetMesh.rgb(v.stormSkyColor), 0.8F * storm, view * 1.2);
         }
-
-        planet(s, viewer, px, py, pz, distance * 1.35, partialTicks, time);
+        if (s.hasImpact && viewer.dimension == s.impactDim) {
+            planet(s, px, py + viewer.getEyeHeight(), pz, view * 1.25, partialTicks);
+        }
         GlStateManager.translate(0, -viewer.getEyeHeight(), 0);
         ClientEffects.render(px, py, pz, partialTicks);
-
         GlStateManager.popMatrix();
+    }
+
+    private static void planet(IncursionState s, double ex, double ey, double ez, double limit, float partialTicks) {
+        double left = s.remainingTicks - partialTicks;
+        double radius = s.visual.invaderSize;
+        double x = s.impactX - ex;
+        double y = s.impactY + PlanetPath.bottom(left, s.totalTicks) + radius - ey;
+        double z = s.impactZ - ez;
+        double damage = s.collided ? PlanetPath.damage(left, s.collisionTicks) : 0;
+
+        // quanto mais longe, mais o planeta se mistura com a cor do céu
+        double gap = Math.max(0, Math.sqrt(x * x + y * y + z * z) - radius);
+        float alpha = (float) (1 - Math.min(0.6, gap / 800));
+        float[] c = PlanetMesh.rgb(s.styleB.atmosphereColor);
+        float[] tint = {0.75F + 0.25F * c[0], 0.75F + 0.25F * c[1], 0.75F + 0.25F * c[2]};
+        if (ClientIncursion.storm() > 0) {
+            tint[1] *= 1 - 0.3F * ClientIncursion.storm();
+            tint[2] *= 1 - 0.35F * ClientIncursion.storm();
+        }
+        float spin = (float) ((s.totalTicks - Math.max(left, PlanetPath.nominal(s.totalTicks))) * 0.04);
+        VoxelPlanet.renderSky(tint, alpha, new Vec3d(x, y, z), radius, spin, damage, limit);
+        PlanetMesh.limit = limit;
+        PlanetMesh.atmosphere(s.styleB, x, y, z, radius * 1.12, 0, 0, 0, 0.6F);
+        PlanetMesh.limit = 0;
     }
 
     /** Cúpula vermelha atrás do planeta; o terreno continua na frente. */
@@ -73,50 +97,5 @@ final class SkyRenderer {
         }
         tess.draw();
         PlanetMesh.restore();
-    }
-
-    /** O planeta é um objeto do mundo: desce até o ponto de impacto e afunda nele. */
-    private static void planet(IncursionState s, Entity viewer, double px, double py, double pz,
-                               double limit, float partialTicks, double time) {
-        VisualSettings v = s.visual;
-        double az = Math.toRadians(v.skyAzimuth);
-        double dirX = -Math.sin(az), dirZ = Math.cos(az);
-        boolean fixed = s.hasImpact && viewer.dimension == s.impactDim;
-        // "base" é o ponto de onde o planeta é visto nascendo
-        double bx = fixed ? s.impactX - dirX * v.impactDistance : px;
-        double by = fixed ? s.impactY : py;
-        double bz = fixed ? s.impactZ - dirZ * v.impactDistance : pz;
-
-        double left = s.remainingTicks - partialTicks;
-        double contact = v.collisionSeconds * 20;
-        double radius = v.invaderRadius * s.styleB.sizeMultiplier;
-        double p = 1 - Math.max(0, left - contact) / Math.max(1, s.totalTicks - contact);
-        p = Math.max(0, Math.min(1, p));
-        double impact = PlanetPath.impact(left, contact, v.aftermathSeconds * 20);
-
-        // nasce baixo no norte e vai subindo até vir de cima
-        double endDistance = Math.sqrt(v.impactDistance * (double) v.impactDistance + radius * radius);
-        double endElevation = Math.atan2(radius, v.impactDistance);
-        double start = Math.toRadians(5);
-        double elevation = start + (endElevation - start) * Math.pow(p, 1.4);
-        double away = endDistance + (900 - endDistance) * Math.pow(1 - p, 1.3);
-        // ao tocar, afunda só um pouco e continua inteiro
-        double sink = 0.1 * radius * Math.pow(impact, 0.8);
-
-        // tudo relativo aos olhos da câmera
-        double x = bx + dirX * Math.cos(elevation) * away - px;
-        double y = by + Math.sin(elevation) * away - sink - (py + viewer.getEyeHeight());
-        double z = bz + dirZ * Math.cos(elevation) * away - pz;
-        // longe demais para o jogo desenhar: aproxima e encolhe, mantendo o tamanho na tela
-        double k = Math.min(1, limit / (Math.sqrt(x * x + y * y + z * z) + radius));
-        x *= k;
-        y *= k;
-        z *= k;
-        radius *= k;
-        float[] c = PlanetMesh.rgb(s.styleB.atmosphereColor);
-        float[] tint = {0.75F + 0.25F * c[0], 0.75F + 0.25F * c[1], 0.75F + 0.25F * c[2]};
-        float spin = (float) ((s.totalTicks - Math.max(left, contact)) * 0.08 * s.styleB.rotationSpeed);
-        VoxelPlanet.render(tint, null, x, y, z, radius, spin, 0, 1);
-        PlanetMesh.atmosphere(s.styleB, x, y, z, radius * 1.12, 0, 0, 0, 0.6F);
     }
 }

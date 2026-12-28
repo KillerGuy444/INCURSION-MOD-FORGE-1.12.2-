@@ -20,7 +20,17 @@ import java.util.Map;
 final class PlanetMesh {
     private static final int LON = 48, LAT = 24, RLON = 128, RLAT = 64;
 
+    /** Quando maior que zero, comprime o que passaria do alcance de desenho do jogo. */
+    static double limit;
+
     private PlanetMesh() {}
+
+    /** Aproxima pontos distantes ao longo da linha de visão: mesma posição na tela, sem corte. */
+    static double compress(double x, double y, double z, double max) {
+        double d = Math.sqrt(x * x + y * y + z * z);
+        double near = max * 0.6;
+        return max <= 0 || d <= near ? 1 : (near + (max - near) * (1 - near / d)) / d;
+    }
 
     static float[] rgb(String hex) {
         try {
@@ -154,7 +164,8 @@ final class PlanetMesh {
                     double facing = (n[0] * vx + n[1] * vy + n[2] * vz) / Math.sqrt(vx * vx + vy * vy + vz * vz);
                     // vale também com a câmera dentro do halo, para a atmosfera não sumir
                     float alpha = (float) Math.pow(1 - Math.abs(facing), 2) * strength;
-                    buffer.pos(x, y, z).color(c[0], c[1], c[2], alpha).endVertex();
+                    double near = compress(x, y, z, limit);
+                    buffer.pos(x * near, y * near, z * near).color(c[0], c[1], c[2], alpha).endVertex();
                 }
             }
         }

@@ -10,4 +10,6 @@ public class CommonProxy {
     public void registerDimension(int id) {}
 
     public void strike(int x, int y, int z) {}
+
+    public void floating(int x, int y, int z, int block) {}
 }
