@@ -10,10 +10,12 @@ import net.minecraft.client.gui.Gui;
 import net.minecraft.client.gui.ScaledResolution;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.init.SoundEvents;
+import net.minecraft.util.SoundCategory;
 import net.minecraft.util.SoundEvent;
 import net.minecraftforge.client.event.EntityViewRenderEvent;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
+import net.minecraftforge.client.event.sound.PlaySoundEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.common.network.FMLNetworkEvent;
@@ -24,6 +26,65 @@ public class ClientIncursion {
     static IncursionState state = new IncursionState();
     static int outroTicks;
     private static long clientTicks;
+    private static StormMusic music;
+    private static boolean musicDone;
+
+    /** 0 sem tempestade; sobe até 1 em 5 segundos. */
+    static float storm() {
+        if (state.phase != Phase.COUNTDOWN || state.visual == null) {
+            return 0;
+        }
+        int since = Math.min(state.visual.stormSeconds * 20 - state.remainingTicks,
+                state.totalTicks - state.remainingTicks);
+        return Math.max(0, Math.min(1, since / 100F));
+    }
+
+    private static void stopMusic() {
+        if (music != null) {
+            Minecraft.getMinecraft().getSoundHandler().stopSound(music);
+            music = null;
+        }
+    }
+
+    /** Começa o trecho de modo que ele termine no instante da colisão. */
+    private static void tickMusic(Minecraft mc) {
+        if ((state.phase != Phase.COUNTDOWN && state.phase != Phase.CINEMATIC) || state.visual == null) {
+            stopMusic();
+            musicDone = false;
+            return;
+        }
+        int impact = (int) (state.cinematicTicks * 0.6);
+        int left = state.phase == Phase.COUNTDOWN ? state.remainingTicks + impact : impact - state.elapsedTicks;
+        if (left <= 0) {
+            stopMusic();
+        } else if (!musicDone && left <= state.visual.musicSeconds * 20) {
+            musicDone = true;
+            mc.getSoundHandler().stopSounds();
+            music = new StormMusic(state.visual.musicVolume);
+            mc.getSoundHandler().playSound(music);
+        }
+    }
+
+    /** O vento puxa na direção do planeta. Aplicado no cliente para não causar "lag". */
+    private static void wind(Minecraft mc) {
+        float k = storm();
+        if (k <= 0 || mc.player == null || mc.player.capabilities.isFlying || mc.player.isSpectator()) {
+            return;
+        }
+        double az = Math.toRadians(state.visual.skyAzimuth);
+        double gust = 0.7 + 0.5 * Math.sin(clientTicks * 0.07) * Math.sin(clientTicks * 0.023);
+        double force = state.visual.windStrength * k * gust * (mc.player.onGround ? 1 : 0.25);
+        mc.player.motionX += -Math.sin(az) * force;
+        mc.player.motionZ += Math.cos(az) * force;
+    }
+
+    /** A música do jogo não toca por cima da tempestade. */
+    @SubscribeEvent
+    public void onSound(PlaySoundEvent event) {
+        if (storm() > 0 && event.getSound() != null && event.getSound().getCategory() == SoundCategory.MUSIC) {
+            event.setResultSound(null);
+        }
+    }
 
     public static void apply(IncursionState incoming) {
         Minecraft mc = Minecraft.getMinecraft();
@@ -79,6 +140,8 @@ public class ClientIncursion {
             return;
         }
         clientTicks++;
+        tickMusic(mc);
+        wind(mc);
         if (state.phase == Phase.COUNTDOWN) {
             state.remainingTicks = Math.max(0, state.remainingTicks - 1);
             double p = progress(0);
@@ -129,8 +192,9 @@ public class ClientIncursion {
         if (state.phase != Phase.COUNTDOWN || state.visual == null) {
             return;
         }
-        float[] c = PlanetMesh.rgb(state.visual.skyTintColor);
-        float k = (float) progress(0) * state.visual.skyTintStrength;
+        float storm = storm();
+        float[] c = PlanetMesh.rgb(storm > 0 ? state.visual.stormSkyColor : state.visual.skyTintColor);
+        float k = Math.max((float) progress(0) * state.visual.skyTintStrength, storm);
         event.setRed(event.getRed() + (c[0] - event.getRed()) * k);
         event.setGreen(event.getGreen() + (c[1] - event.getGreen()) * k);
         event.setBlue(event.getBlue() + (c[2] - event.getBlue()) * k);
@@ -192,6 +256,8 @@ public class ClientIncursion {
         Minecraft.getMinecraft().addScheduledTask(() -> {
             state = new IncursionState();
             outroTicks = 0;
+            stopMusic();
+            musicDone = false;
         });
     }
 }

@@ -4,9 +4,13 @@ import br.ara.incursion.config.PlanetStyle;
 import br.ara.incursion.config.VisualSettings;
 import br.ara.incursion.network.IncursionState;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.BufferBuilder;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.entity.Entity;
+import org.lwjgl.opengl.GL11;
 
 /** Planeta invasor no céu durante a contagem regressiva. */
 final class SkyRenderer {
@@ -35,9 +39,40 @@ final class SkyRenderer {
         GlStateManager.disableTexture2D();
         OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
 
+        float storm = ClientIncursion.storm();
+        if (storm > 0) {
+            redSky(PlanetMesh.rgb(v.stormSkyColor), 0.8F * storm, distance * 1.04);
+        }
+
         draw(s.styleB, v.skyAzimuth, elevation, distance, size, time);
 
         GlStateManager.popMatrix();
+    }
+
+    /** Cúpula vermelha atrás do planeta; o terreno continua na frente. */
+    private static void redSky(float[] c, float alpha, double radius) {
+        GlStateManager.disableTexture2D();
+        GlStateManager.enableBlend();
+        GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA, GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+        GlStateManager.disableAlpha();
+        GlStateManager.disableCull();
+        GlStateManager.depthMask(false);
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buffer = tess.getBuffer();
+        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        for (int j = 0; j < 12; j++) {
+            for (int i = 0; i < 24; i++) {
+                int[][] corners = {{i, j}, {i + 1, j}, {i + 1, j + 1}, {i, j + 1}};
+                for (int[] corner : corners) {
+                    double lat = Math.PI * corner[1] / 12 - Math.PI / 2;
+                    double lon = Math.PI * 2 * corner[0] / 24;
+                    buffer.pos(Math.cos(lat) * Math.cos(lon) * radius, Math.sin(lat) * radius,
+                            Math.cos(lat) * Math.sin(lon) * radius).color(c[0], c[1], c[2], alpha).endVertex();
+                }
+            }
+        }
+        tess.draw();
+        PlanetMesh.restore();
     }
 
     private static void draw(PlanetStyle style, double azimuth, double elevation, double distance,

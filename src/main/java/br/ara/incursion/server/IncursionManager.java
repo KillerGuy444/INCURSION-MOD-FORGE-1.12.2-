@@ -10,6 +10,7 @@ import br.ara.incursion.util.RealityCode;
 import br.ara.incursion.util.TimeParser;
 import br.ara.incursion.world.ModDimensions;
 import br.ara.incursion.world.RealityWorldProvider;
+import net.minecraft.entity.effect.EntityLightningBolt;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.server.MinecraftServer;
@@ -79,6 +80,7 @@ public class IncursionManager {
         state.codeA = codeA;
         state.codeB = codeB;
         state.totalTicks = state.remainingTicks = seconds * 20;
+        state.cinematicTicks = IncursionConfig.get().cinematicSeconds * 20;
         refreshVisuals();
         broadcast();
     }
@@ -101,6 +103,9 @@ public class IncursionManager {
 
     public static void cancel() {
         resetAuto();
+        if (active()) {
+            setStorm(false);
+        }
         state = new IncursionState();
         anchors.clear();
         broadcast();
@@ -191,6 +196,34 @@ public class IncursionManager {
         }
     }
 
+    private static void setStorm(boolean on) {
+        WorldServer overworld = server.getWorld(0);
+        overworld.getWorldInfo().setCleanWeatherTime(0);
+        overworld.getWorldInfo().setRaining(on);
+        overworld.getWorldInfo().setThundering(on);
+        overworld.getWorldInfo().setRainTime(on ? 6000 : 24000);
+        overworld.getWorldInfo().setThunderTime(on ? 6000 : 24000);
+    }
+
+    /** Chuva, trovoada e raios apenas visuais (sem fogo nem dano). */
+    private static void storm() {
+        if (tickCounter % 20 == 0) {
+            setStorm(true);
+        }
+        Random random = new Random();
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
+            WorldServer world = player.getServerWorld();
+            if (world.provider.isSurfaceWorld() && random.nextInt(30) == 0) {
+                double angle = random.nextDouble() * Math.PI * 2;
+                double distance = 20 + random.nextInt(50);
+                int x = (int) Math.floor(player.posX + Math.cos(angle) * distance);
+                int z = (int) Math.floor(player.posZ + Math.sin(angle) * distance);
+                int y = world.getHeight(x, z);
+                world.addWeatherEffect(new EntityLightningBolt(world, x, y, z, true));
+            }
+        }
+    }
+
     private static void morning() {
         WorldServer overworld = server.getWorld(0);
         overworld.setWorldTime((overworld.getWorldTime() / 24000L + 1L) * 24000L);
@@ -211,8 +244,13 @@ public class IncursionManager {
         if (state.phase == Phase.COUNTDOWN) {
             if (--state.remainingTicks <= 0) {
                 beginCinematic();
-            } else if (tickCounter % 20 == 0) {
-                broadcast();
+            } else {
+                if (state.visual != null && state.remainingTicks <= state.visual.stormSeconds * 20) {
+                    storm();
+                }
+                if (tickCounter % 20 == 0) {
+                    broadcast();
+                }
             }
         } else if (state.phase == Phase.CINEMATIC) {
             holdPlayers();

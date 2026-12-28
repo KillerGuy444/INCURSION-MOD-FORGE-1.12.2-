@@ -16,6 +16,13 @@ public class VisualSettings {
     public float skyEndSize = 14F;
     /** Tamanho do planeta invasor no zero, em graus (máximo 65). */
     public float skyFinalSize = 65F;
+    /** A tempestade começa quando faltarem estes segundos. */
+    public int stormSeconds = 120;
+    public float windStrength = 0.02F;
+    public String stormSkyColor = "#8A0A0A";
+    /** Duração exata do seu trecho de música: ela começa este tempo antes do impacto. */
+    public float musicSeconds = 40F;
+    public float musicVolume = 0.5F;
 
     public String skyTintColor = "#5A1030";
     public float skyTintStrength = 0.65F;
