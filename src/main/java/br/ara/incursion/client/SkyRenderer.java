@@ -8,7 +8,7 @@ import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.OpenGlHelper;
 import net.minecraft.entity.Entity;
 
-/** Planetas no céu do mundo durante a contagem regressiva. */
+/** Planeta invasor no céu durante a contagem regressiva. */
 final class SkyRenderer {
     private SkyRenderer() {}
 
@@ -21,8 +21,8 @@ final class SkyRenderer {
         VisualSettings v = s.visual;
         double p = Math.pow(ClientIncursion.progress(partialTicks), 1.3);
         double distance = Math.max(32, mc.gameSettings.renderDistanceChunks * 16 * 0.95);
-        double separation = lerp(v.skyStartSeparation, v.skyEndSeparation, p);
-        double size = lerp(v.skyStartSize, v.skyEndSize, p);
+        // o seu mundo é a primeira realidade: só a segunda aparece no céu, vindo na direção dele
+        double size = lerp(v.skyStartSize, v.skyEndSize * 2.2, p);
 
         GlStateManager.pushMatrix();
         GlStateManager.translate(0, viewer.getEyeHeight(), 0);
@@ -32,10 +32,8 @@ final class SkyRenderer {
         GlStateManager.disableTexture2D();
         OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
 
-        draw(s.styleA, v.skyAzimuth - separation / 2, v.skyElevation, distance, size, time);
-        draw(s.styleB, v.skyAzimuth + separation / 2, v.skyElevation, distance, size, -time);
+        draw(s.styleB, v.skyAzimuth, v.skyElevation, distance, size, time);
 
-        
         GlStateManager.popMatrix();
     }
 

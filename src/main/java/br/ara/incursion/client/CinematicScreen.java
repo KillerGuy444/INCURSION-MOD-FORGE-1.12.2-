@@ -49,7 +49,7 @@ public class CinematicScreen extends GuiScreen {
             int bar = height / 9;
             drawRect(0, 0, width, bar, 0xFF000000);
             drawRect(0, height - bar, width, height, 0xFF000000);
-            drawCenteredString(fontRenderer, s.codeA + "   ×   " + s.codeB, width / 2, height - bar / 2 - 4, 0xFFFFFF);
+            drawCenteredString(fontRenderer, s.codeA + " (seu mundo)   ×   " + s.codeB, width / 2, height - bar / 2 - 4, 0xFFFFFF);
         }
         float flash = (float) Math.max(0, 1 - Math.abs(t - IMPACT) / 0.045);
         fill(0xFFFFFF, flash);
@@ -103,8 +103,9 @@ public class CinematicScreen extends GuiScreen {
 
         double shatter = after * 2.2;
         double ra = RADIUS * s.styleA.sizeMultiplier, rb = RADIUS * s.styleB.sizeMultiplier;
-        // os centros são ajustados ao raio para os planetas sempre se tocarem no zero
-        double ax = -(d + ra - RADIUS), bx = d + rb - RADIUS;
+        // o seu mundo (A) fica parado; só o invasor (B) avança até ele
+        double gap = 2 * (d - RADIUS);
+        double ax = -ra, bx = rb + gap;
         PlanetMesh.planet(s.styleA, ax, 0, 0, ra, time * 0.01 * s.styleA.rotationSpeed, shatter);
         PlanetMesh.planet(s.styleB, bx, 0, 0, rb, -time * 0.01 * s.styleB.rotationSpeed, shatter);
         if (after == 0) {
