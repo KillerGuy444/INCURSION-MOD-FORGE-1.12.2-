@@ -48,6 +48,7 @@ final class SkyRenderer {
             planet(s, px, py + viewer.getEyeHeight(), pz, view * 1.3, partialTicks,
                     viewer.world.getTotalWorldTime() + partialTicks);
         }
+        StormWind.render(viewer.ticksExisted + partialTicks, ClientIncursion.storm(), v.spaceAzimuth);
         GlStateManager.translate(0, -viewer.getEyeHeight(), 0);
         ClientEffects.render(px, py, pz, partialTicks);
         GlStateManager.popMatrix();
@@ -65,7 +66,7 @@ final class SkyRenderer {
 
         double[] ground = ClientIncursion.ground(partialTicks);
         RealPlanet.Draw d = new RealPlanet.Draw();
-        d.style = s.styleB;
+        d.style = ClientIncursion.invader(s);
         d.limit = limit;
         d.radius = radius;
         d.x = ground[0] + dir[0] * gap - ex;
@@ -76,11 +77,11 @@ final class SkyRenderer {
 
         float arrival = Math.max(0, ClientIncursion.arrival - partialTicks);
         float since = arrival > 0 ? ARRIVAL - arrival : ARRIVAL;
-        d.alpha = Math.max(0, Math.min(1, (since - 25) / 50F)) * 0.96F;
+        d.alpha = Math.max(0, Math.min(1, (since - 165) / 40F)) * 0.96F;
 
         double length = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
         double[] toward = {d.x / length, d.y / length, d.z / length};
-        float fade = Math.min(1, arrival / 80F);
+        float fade = Math.min(1, arrival / 40F);
         if (arrival > 0) {
             hole(toward, limit * 1.02, since, fade);
         }
@@ -124,7 +125,8 @@ final class SkyRenderer {
 
     /** O buraco escuro e estrelado por onde o planeta atravessa. */
     private static void hole(double[] c, double distance, float since, float alpha) {
-        double open = Math.max(0, Math.min(1, (since - 20) / 30.0));
+        // o centro só se quebra depois que as rachaduras se conectam
+        double open = Math.max(0, Math.min(1, (since - 150) / 14.0));
         if (open <= 0) {
             return;
         }
@@ -168,54 +170,74 @@ final class SkyRenderer {
         vertex(b, new double[]{to[0] + sx, to[1] + sy, to[2] + sz}, 0.93F, 0.97F, 1F, alpha);
     }
 
-    /** Céu trincado como vidro: rachaduras radiais, anéis quebrados e estilhaços. */
+    /**
+     * Uma rachadura por vez: cada raio cresce do centro para fora, depois os anéis as ligam.
+     * No fim cada uma se apaga de uma ponta até a outra.
+     */
     private static void glass(double[] c, double distance, float since, float alpha) {
-        double grow = Math.min(1, since / 30.0);
-        flat();
-        Tessellator tess = Tessellator.getInstance();
-        BufferBuilder buffer = tess.getBuffer();
-        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
-        double[] rings = {0, 3, 7, 13, 22, 36, 56, 80};
+        double[] rings = {0, 3, 7, 13, 22, 36, 56};
         double[][][] net = new double[RAYS][rings.length][];
         Random random = new Random(11);
         for (int i = 0; i < RAYS; i++) {
             for (int r = 0; r < rings.length; r++) {
-                double theta = edge(i) + Math.toRadians(rings[r] * (0.85 + 0.3 * random.nextDouble())) * grow;
+                double theta = edge(i) + Math.toRadians(rings[r] * (0.85 + 0.3 * random.nextDouble()));
                 double phi = Math.PI * 2 * i / RAYS + (random.nextDouble() - 0.5) * 0.12;
                 net[i][r] = at(c, theta, phi, distance);
             }
         }
-        for (int i = 0; i < RAYS; i++) {
-            for (int r = 0; r < rings.length; r++) {
-                double width = distance * 0.0028 * (1 - r * 0.09);
-                if (r + 1 < rings.length) {
-                    line(buffer, net[i][r], net[i][r + 1], width, alpha * 0.95F);
-                }
-                if (r == 0 || random.nextDouble() < 0.7) {
-                    line(buffer, net[i][r], net[(i + 1) % RAYS][r], width * 0.7, alpha * 0.8F);
-                }
-            }
+        flat();
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buffer = tess.getBuffer();
+        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        for (int order = 0; order < RAYS; order++) {
+            int i = order * 7 % RAYS;
+            // a rachadura inteira: nasce em 5 ticks de intervalo e some a partir do tick 250
+            crack(buffer, net[i], distance, (since - order * 5) / 24.0, (since - 250 - order * 4) / 45.0, alpha);
         }
-        // estilhaços que se soltam da borda, giram e caem
-        double t = Math.max(0, since - 25) / 20.0;
-        for (int i = 0; i < 28 && t > 0; i++) {
+        for (int order = 0; order < RAYS * 3; order++) {
+            int i = order * 5 % RAYS, r = order % 3 * 2;
+            double[][] link = {net[i][r], net[(i + 1) % RAYS][r]};
+            crack(buffer, link, distance * 0.7, (since - 85 - order) / 12.0, (since - 235 - order) / 30.0, alpha * 0.85F);
+        }
+        // estilhaços saindo do centro quando ele se quebra
+        double t = Math.max(0, since - 152) / 20.0;
+        float shardAlpha = alpha * (float) Math.max(0, Math.min(1, (330 - since) / 60.0));
+        for (int i = 0; i < 46 && t > 0 && shardAlpha > 0; i++) {
             double phi = random.nextDouble() * Math.PI * 2;
-            double theta = Math.toRadians(9 + random.nextDouble() * 4 + t * (1 + random.nextDouble() * 2.5));
-            double[] p = at(c, theta, phi, distance * (0.95 - 0.015 * Math.min(t, 10)));
+            double theta = Math.toRadians(random.nextDouble() * 10 + t * (3 + random.nextDouble() * 4));
+            double[] p = at(c, theta, phi, distance * (0.95 - 0.02 * Math.min(t, 10)));
             p[1] -= distance * 0.004 * t * t * random.nextDouble();
-            double size = distance * (0.012 + 0.03 * random.nextDouble());
+            double size = distance * (0.01 + 0.035 * random.nextDouble());
             double turn = t * (random.nextDouble() - 0.5) * 3;
-            float shade = random.nextBoolean() ? 0.95F : 0.3F;
+            float shade = random.nextBoolean() ? 0.95F : 0.4F;
             double cos = Math.cos(turn) * size, sin = Math.sin(turn) * size;
             double[][] shard = {{cos, sin, 0}, {-sin * 0.5, cos * 0.5, cos * 0.3}, {-cos * 0.8, -sin, sin * 0.2},
                     {sin * 0.4, -cos * 0.4, 0}};
             for (double[] q : shard) {
                 vertex(buffer, new double[]{p[0] + q[0], p[1] + q[1], p[2] + q[2]},
-                        shade * 0.9F, shade * 0.95F, Math.min(1, shade * 1.15F), alpha);
+                        shade * 0.9F, shade * 0.95F, Math.min(1, shade * 1.15F), shardAlpha);
             }
         }
         tess.draw();
         PlanetMesh.restore();
+    }
+
+    /** Desenha só o trecho entre "erased" e "grown" (0 a 1) ao longo dos pontos. */
+    private static void crack(BufferBuilder buffer, double[][] points, double distance, double grown,
+                              double erased, float alpha) {
+        int parts = points.length - 1;
+        double from = Math.max(0, Math.min(1, erased)) * parts, to = Math.max(0, Math.min(1, grown)) * parts;
+        for (int k = 0; k < parts; k++) {
+            double a = Math.max(from - k, 0), b = Math.min(to - k, 1);
+            if (b > a) {
+                line(buffer, mix(points[k], points[k + 1], a), mix(points[k], points[k + 1], b),
+                        distance * 0.0028 * (1 - 0.6 * k / parts), alpha);
+            }
+        }
+    }
+
+    private static double[] mix(double[] a, double[] b, double t) {
+        return new double[]{a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t};
     }
 
     /** Cúpula vermelha atrás do planeta; o terreno continua na frente. */

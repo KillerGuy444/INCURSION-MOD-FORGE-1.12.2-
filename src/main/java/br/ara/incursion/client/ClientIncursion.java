@@ -133,6 +133,7 @@ public class ClientIncursion {
         Phase old = state.phase;
         if (incoming.phase == Phase.OUTRO) {
             closeScreen();
+            CameraRise.stop();
             ClientEffects.clear();
             outroTicks = OUTRO_LENGTH;
             state = incoming;
@@ -171,6 +172,16 @@ public class ClientIncursion {
         ClientEffects.floating(x, y, z, block);
     }
 
+    /** Aparência do planeta invasor. */
+    static br.ara.incursion.config.PlanetStyle invader(IncursionState s) {
+        if (s.visual == null || !s.visual.invaderLooksLikeEarth) {
+            return s.styleB;
+        }
+        br.ara.incursion.config.PlanetStyle earth = new br.ara.incursion.config.PlanetStyle("terra", "#4FA8FF");
+        earth.sizeMultiplier = s.styleB.sizeMultiplier;
+        return earth;
+    }
+
     public static void strike(int x, int y, int z) {
         ClientEffects.strike(x, y, z);
     }
@@ -193,20 +204,26 @@ public class ClientIncursion {
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent event) {
         Minecraft mc = Minecraft.getMinecraft();
+        if (mc.world == null) {
+            CameraRise.stop();
+        }
         if (event.phase != TickEvent.Phase.END || mc.world == null || mc.isGamePaused()) {
             return;
         }
         clientTicks++;
         moveGround();
+        CameraRise.tick(state);
+        StormWind.tick(storm(), state.visual == null ? 225 : state.visual.spaceAzimuth);
         solid(mc);
         if (arrival > 0) {
-            if (arrival == 398) {
+            int since = SkyRenderer.ARRIVAL - arrival;
+            if (since < 140 && since % 10 == 2) {
+                sound(SoundEvents.BLOCK_GLASS_BREAK, 0.5F + (since % 7) * 0.08F);
+            } else if (since == 150) {
                 sound(SoundEvents.BLOCK_GLASS_BREAK, 0.5F);
-                sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.5F);
                 sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5F);
-            } else if (arrival == 374 || arrival == 350) {
-                sound(SoundEvents.BLOCK_GLASS_BREAK, 0.6F);
-            } else if (arrival == 300) {
+                sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.5F);
+            } else if (since == 190) {
                 sound(SoundEvents.ENTITY_ENDERDRAGON_GROWL, 0.5F);
             }
             arrival--;
@@ -223,15 +240,18 @@ public class ClientIncursion {
             ClientEffects.tick(state);
         } else if (state.phase == Phase.CINEMATIC) {
             state.elapsedTicks++;
-            if (state.elapsedTicks == (int) (state.cinematicTicks * CinematicScreen.CONTACT)) {
+            if (state.elapsedTicks < PlanetPath.INTRO) {
+                ClientEffects.tick(state);
+            }
+            if (state.elapsedTicks == PlanetPath.INTRO + (int) ((state.cinematicTicks - PlanetPath.INTRO) * CinematicScreen.CONTACT)) {
                 sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5F);
                 sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.6F);
             }
-            if (state.elapsedTicks == (int) (state.cinematicTicks * CinematicScreen.EXPLODE)) {
+            if (state.elapsedTicks == PlanetPath.INTRO + (int) ((state.cinematicTicks - PlanetPath.INTRO) * CinematicScreen.EXPLODE)) {
                 sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5F);
                 sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.8F);
             }
-            if (state.elapsedTicks == (int) (state.cinematicTicks * CinematicScreen.GATHER)) {
+            if (state.elapsedTicks == PlanetPath.INTRO + (int) ((state.cinematicTicks - PlanetPath.INTRO) * CinematicScreen.GATHER)) {
                 sound(SoundEvents.BLOCK_PORTAL_TRIGGER, 0.6F);
             }
             if (!(mc.currentScreen instanceof CinematicScreen)) {
@@ -246,7 +266,9 @@ public class ClientIncursion {
 
     @SubscribeEvent
     public void onWorldRender(RenderWorldLastEvent event) {
-        if (state.phase == Phase.COUNTDOWN || (state.phase == Phase.IDLE && state.looming)) {
+        CameraRise.drawPlayer(event.getPartialTicks());
+        if (state.phase == Phase.COUNTDOWN || (state.phase == Phase.IDLE && state.looming)
+                || (state.phase == Phase.CINEMATIC && CameraRise.active())) {
             SkyRenderer.render(state, event.getPartialTicks());
         }
     }
@@ -269,7 +291,7 @@ public class ClientIncursion {
         double time = clientTicks + event.getRenderPartialTicks();
         if (arrival > 0 && state.visual != null) {
             // tremor enquanto a realidade se quebra
-            float quake = (float) (Math.max(0, (arrival - 300) / 100.0) * 1.1 * state.visual.cameraShake);
+            float quake = (float) (Math.max(0, 1 - Math.abs(SkyRenderer.ARRIVAL - arrival - 185) / 45.0) * 1.2 * state.visual.cameraShake);
             event.setYaw(event.getYaw() + (float) Math.sin(time * 2.6) * quake);
             event.setPitch(event.getPitch() + (float) Math.sin(time * 3.3) * quake * 0.7F);
             event.setRoll(event.getRoll() + (float) Math.sin(time * 1.9) * quake);
@@ -339,6 +361,7 @@ public class ClientIncursion {
             state = new IncursionState();
             outroTicks = 0;
             arrival = 0;
+            CameraRise.stop();
             stopMusic();
             musicDone = false;
             ClientEffects.clear();

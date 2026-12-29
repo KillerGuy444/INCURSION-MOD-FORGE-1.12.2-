@@ -3,6 +3,7 @@ package br.ara.incursion.client;
 import br.ara.incursion.config.PlanetStyle;
 import br.ara.incursion.config.VisualSettings;
 import br.ara.incursion.network.IncursionState;
+import br.ara.incursion.util.PlanetPath;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
@@ -34,7 +35,16 @@ public class CinematicScreen extends GuiScreen {
         if (s.phase != IncursionState.Phase.CINEMATIC || s.visual == null || s.cinematicTicks <= 0) {
             return;
         }
-        double t = Math.min(1, (s.elapsedTicks + partialTicks) / s.cinematicTicks);
+        double clock = s.elapsedTicks + partialTicks;
+        if (clock < PlanetPath.INTRO) {
+            // a câmera está subindo no próprio mundo: só faixas de cinema e o clarão final
+            int bar = height / 10;
+            drawRect(0, 0, width, bar, 0xFF000000);
+            drawRect(0, height - bar, width, height, 0xFF000000);
+            white((clock - (PlanetPath.INTRO - 15)) / 15);
+            return;
+        }
+        double t = Math.min(1, (clock - PlanetPath.INTRO) / (s.cinematicTicks - PlanetPath.INTRO));
         drawRect(0, 0, width, height, 0xFF020008);
         scene(s, t);
 
@@ -68,7 +78,7 @@ public class CinematicScreen extends GuiScreen {
         double camera = 82 + 40 * burst - 40 * gather;
         double ex = Math.sin(angle) * camera, ey = 12, ez = Math.cos(angle) * camera;
         double shake = (hit > 0 && t < GATHER ? 0.2 + 0.5 * hit : 0) * v.cameraShake;
-        double time = t * s.cinematicTicks;
+        double time = t * (s.cinematicTicks - PlanetPath.INTRO);
 
         GlStateManager.matrixMode(GL11.GL_PROJECTION);
         GlStateManager.pushMatrix();
@@ -84,15 +94,23 @@ public class CinematicScreen extends GuiScreen {
         GlStateManager.enableDepth();
         stars();
         float[] fire = PlanetMesh.rgb(v.explosionColor);
+        PlanetStyle mine = s.styleA;
+        PlanetStyle theirs = ClientIncursion.invader(s);
+        String a = RealPlanet.surface(mine).toString(), b = RealPlanet.surface(theirs).toString();
+        PlanetStyle war = new PlanetStyle("belico", "#3388FF");
 
-        if (burst < 0.9 && gather < 0.35) {
+        if (burst == 0 && gather == 0) {
             // distância: aproxima até encostar e depois um afunda no outro, cada vez mais devagar
             double d = t < CONTACT ? R + 9 * (1 - t / CONTACT) : R * (1 - 0.48 * (1 - (1 - hit) * (1 - hit)));
-            planet(s.styleA, -d, 2.5, R, ex, ey, ez, time, burst, false, 1, -1, hit > 0 ? 1 : 0);
-            planet(s.styleB, d, -2.5, R, ex, ey, ez, time, burst, true, 1, -1, hit > 0 ? -1 : 0);
+            planet(mine, -d, 2.5, R, ex, ey, ez, time, hit > 0 ? 1 : 0);
+            planet(theirs, d, -2.5, R, ex, ey, ez, time, hit > 0 ? -1 : 0);
             if (hit > 0) {
-                ejecta(fire, hit, burst, d);
+                ejecta(fire, hit, 0, d);
             }
+        } else if (gather == 0) {
+            // a explosão é toda em blocos
+            BlockPlanet.explode(a, -R * 0.52, R, burst, -1);
+            BlockPlanet.explode(b, R * 0.52, R, burst, 1);
         }
         if (burst > 0) {
             float fade = (float) Math.max(0, 1 - burst * 1.15);
@@ -104,12 +122,11 @@ public class CinematicScreen extends GuiScreen {
         }
         if (gather > 0) {
             double radius = R * 1.4;
-            if (gather < 0.75) {
-                planet(s.styleA, 0, 0, radius, ex, ey, ez, time, 0, false, gather / 0.75, 0, 0);
-                planet(s.styleB, 0, 0, radius, ex, ey, ez, time, 0, false, gather / 0.75, 1, 0);
+            if (gather < 0.9) {
+                BlockPlanet.assemble(RealPlanet.surface(war).toString(), a, b, radius, gather / 0.9);
             } else {
-                planet(new PlanetStyle("belico", "#3388FF"), 0, 0, radius, ex, ey, ez, time, 0, false, 1, -1, 0);
-                PlanetMesh.glow(0, 0, 0, radius * 1.05, fire, (float) (0.5 * (1 - gather) / 0.25));
+                planet(war, 0, 0, radius, ex, ey, ez, time, 0);
+                PlanetMesh.glow(0, 0, 0, radius * 1.05, fire, (float) (0.5 * (1 - gather) / 0.1));
             }
         }
 
@@ -122,18 +139,14 @@ public class CinematicScreen extends GuiScreen {
 
     /** @param squash 1 ou -1 esmaga o planeta contra o plano de contato; 0 não deforma */
     private void planet(PlanetStyle style, double x, double y, double radius, double ex, double ey, double ez,
-                        double time, double burst, boolean mirrored, double gather, int parity, int squash) {
+                        double time, int squash) {
         RealPlanet.Draw d = new RealPlanet.Draw();
         d.style = style;
         d.x = x - ex;
         d.y = y - ey;
         d.z = -ez;
         d.radius = radius;
-        d.spin = time * 0.002;
-        d.burst = burst;
-        d.mirrored = mirrored;
-        d.gather = gather;
-        d.parity = parity;
+        d.spin = time * 0.002 + (squash < 0 ? 2.5 : 0);
         d.squash = squash;
         d.planeX = -ex;
         GlStateManager.pushMatrix();

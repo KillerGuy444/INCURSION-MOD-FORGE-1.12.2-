@@ -311,6 +311,9 @@ public class IncursionManager {
         }
         WorldServer world = server.getWorld(state.impactDim);
         double toImpact = state.remainingTicks;
+        if (toImpact <= 1200) {
+            ImpactEffects.floatMobs(server, tickCounter);
+        }
         // no último minuto antes do choque, o chão começa a flutuar
         if (v.destroyTerrain && toImpact > 0 && toImpact <= 1200) {
             ImpactEffects.levitate(server, Math.min(1, 1 - toImpact / 1200));
@@ -330,7 +333,7 @@ public class IncursionManager {
     private static void beginSpace() {
         state.phase = Phase.CINEMATIC;
         state.elapsedTicks = 0;
-        state.cinematicTicks = Math.max(8, state.visual.spaceSeconds) * 20;
+        state.cinematicTicks = PlanetPath.INTRO + Math.max(8, state.visual.spaceSeconds) * 20;
         broadcast();
     }
 

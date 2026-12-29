@@ -30,6 +30,8 @@ public class VisualSettings {
     public float spaceAzimuth = 225F;
     public float spaceElevation = 40F;
     public float spaceSize = 22F;
+    /** O planeta invasor é um "outro planeta Terra", com os continentes. */
+    public boolean invaderLooksLikeEarth = true;
     /** Distância (ao norte) do ponto de impacto no início. */
     public int invaderOffset = 140;
     /** Duração da cena no espaço. */
