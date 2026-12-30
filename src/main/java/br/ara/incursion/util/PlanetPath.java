@@ -8,8 +8,20 @@ public final class PlanetPath {
     public static final double FAR_GAP = 2600, COUNTDOWN_GAP = 900, ELEVATION = 38;
     /** Ticks de destruição visível depois do 00:00. */
     public static final int AFTER = 400;
-    /** Ticks da câmera subindo até o espaço, antes da cena dos planetas. */
-    public static final int INTRO = 140;
+    /** Ticks de tela preta antes da cena no espaço. */
+    public static final int INTRO = 60;
+
+    /** Meteoros por tick e por jogador conforme os segundos que faltam. */
+    public static double fireRate(double seconds) {
+        double[][] table = {{300, 0}, {240, 0.012}, {120, 0.1}, {60, 0.4}, {45, 1.0}, {0, 1.3}};
+        for (int i = 1; i < table.length; i++) {
+            if (seconds >= table[i][0]) {
+                double t = Math.max(0, (table[i - 1][0] - seconds) / (table[i - 1][0] - table[i][0]));
+                return table[i - 1][1] + (table[i][1] - table[i - 1][1]) * Math.min(1, t);
+            }
+        }
+        return 1.3;
+    }
 
     private PlanetPath() {}
 

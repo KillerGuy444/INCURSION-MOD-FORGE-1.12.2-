@@ -40,6 +40,8 @@ final class RealPlanet {
         double gather = 1;
         /** -1 = todas as placas; 0 ou 1 = só metade delas */
         int parity = -1;
+        /** atmosfera pegando fogo, 0 a 1 */
+        float fire;
         /** esmagamento contra o plano x = planeX: 1, -1 ou 0 */
         int squash;
         double planeX;
@@ -134,7 +136,7 @@ final class RealPlanet {
         buffer.begin(GL11.GL_QUADS,
                 textured ? DefaultVertexFormats.POSITION_TEX_COLOR : DefaultVertexFormats.POSITION_COLOR);
         double cos = Math.cos(d.spin + cloudSpin), sin = Math.sin(d.spin + cloudSpin);
-        float[] air = PlanetMesh.rgb(d.style.atmosphereColor);
+        float[] air = air(d);
         double lx = -0.8, ly = 0.25, lz = 0.35;
         double ll = Math.sqrt(lx * lx + ly * ly + lz * lz);
         double[][] height = relief(surface(d.style));
@@ -192,7 +194,7 @@ final class RealPlanet {
     }
 
     /** Halo suave em volta da silhueta, sempre de frente para a câmera. */
-    private static void halo(Draw d) {
+    static void halo(Draw d) {
         double d2 = d.x * d.x + d.y * d.y + d.z * d.z, r2 = d.radius * d.radius;
         if (d2 <= r2 * 1.3 || d.burst > 0 || d.gather < 1 || d.squash != 0) {
             return;
@@ -211,7 +213,7 @@ final class RealPlanet {
         ux /= ul;
         uz /= ul;
         double vx = ay * uz, vy = az * ux - ax * uz, vz = -ay * ux;
-        float[] c = PlanetMesh.rgb(d.style.atmosphereColor);
+        float[] c = air(d);
         double[] radii = {0.975, 1.0, 1.05, 1.14};
         float[] alphas = {0F, 0.85F, 0.3F, 0F};
         PlanetMesh.additive();
@@ -234,7 +236,34 @@ final class RealPlanet {
             }
             tess.draw();
         }
+        // labaredas tremulando na borda quando as atmosferas se misturam
+        if (d.fire > 0.02F) {
+            double now = System.currentTimeMillis() / 130.0;
+            buffer.begin(GL11.GL_TRIANGLES, DefaultVertexFormats.POSITION_COLOR);
+            for (int s = 0; s < 160; s++) {
+                double a = Math.PI * 2 * s / 160;
+                double flick = 0.5 + 0.5 * Math.sin(now + s * 2.4) * Math.sin(now * 0.7 + s * 0.9);
+                double tip = 1.02 + d.fire * (0.06 + 0.22 * flick);
+                double[][] points = {{a - 0.035, 0.99}, {a + 0.035, 0.99}, {a + 0.03 * Math.sin(now + s), tip}};
+                for (int v = 0; v < 3; v++) {
+                    double r = ring * points[v][1], cos = Math.cos(points[v][0]), sin = Math.sin(points[v][0]);
+                    double x = cx + (ux * cos + vx * sin) * r, y = cy + vy * sin * r;
+                    double z = cz + (uz * cos + vz * sin) * r;
+                    double q = PlanetMesh.compress(x, y, z, d.limit);
+                    buffer.pos(x * q, y * q, z * q)
+                            .color(1F, v == 2 ? 0.15F : 0.55F, 0.05F, v == 2 ? 0F : 0.8F * d.fire).endVertex();
+                }
+            }
+            tess.draw();
+        }
         PlanetMesh.restore();
+    }
+
+    /** Cor da atmosfera, avermelhando conforme pega fogo. */
+    private static float[] air(Draw d) {
+        float[] c = PlanetMesh.rgb(d.style.atmosphereColor);
+        return new float[]{c[0] + (1F - c[0]) * d.fire, c[1] + (0.3F - c[1]) * d.fire,
+                c[2] + (0.04F - c[2]) * d.fire};
     }
 
     static void draw(Draw d, double time) {

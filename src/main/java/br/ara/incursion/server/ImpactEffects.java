@@ -29,6 +29,8 @@ final class ImpactEffects {
     private static final List<int[]> columns = new ArrayList<>();
     private static int next;
     private static int crack;
+    /** meteoros a caminho: {x, y, z, tick do pouso, dimensão} */
+    private static final List<int[]> meteors = new ArrayList<>();
 
     private ImpactEffects() {}
 
@@ -36,6 +38,7 @@ final class ImpactEffects {
         columns.clear();
         next = 0;
         crack = 0;
+        meteors.clear();
     }
 
     private static boolean natural(Material m) {
@@ -113,6 +116,50 @@ final class ImpactEffects {
                 mob.velocityChanged = true;
             }
             mob.fallDistance = 0;
+        }
+    }
+
+    /** Fogo caindo do céu: visual no cliente e incêndio no chão quando pousa. */
+    static void fireRain(MinecraftServer server, double rate, boolean burn, int tick) {
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
+            WorldServer world = player.getServerWorld();
+            if (!world.provider.isSurfaceWorld()) {
+                continue;
+            }
+            int count = (int) rate + (RANDOM.nextDouble() < rate % 1 ? 1 : 0);
+            for (int i = 0; i < count; i++) {
+                double angle = RANDOM.nextDouble() * Math.PI * 2, distance = 6 + RANDOM.nextInt(55);
+                BlockPos column = new BlockPos(player.posX + Math.cos(angle) * distance, 0,
+                        player.posZ + Math.sin(angle) * distance);
+                if (!world.isBlockLoaded(column)) {
+                    continue;
+                }
+                BlockPos pos = world.getHeight(column);
+                // block = -1 avisa o cliente de que é um meteoro
+                Network.CHANNEL.sendToDimension(new PacketFloat(pos.getX(), pos.getY(), pos.getZ(), -1),
+                        player.dimension);
+                if (burn && RANDOM.nextBoolean()) {
+                    meteors.add(new int[]{pos.getX(), pos.getY(), pos.getZ(), tick + 30, player.dimension});
+                }
+            }
+        }
+        for (java.util.Iterator<int[]> it = meteors.iterator(); it.hasNext(); ) {
+            int[] m = it.next();
+            if (tick < m[3]) {
+                continue;
+            }
+            it.remove();
+            WorldServer world = server.getWorld(m[4]);
+            BlockPos pos = new BlockPos(m[0], m[1], m[2]);
+            if (!world.isBlockLoaded(pos)) {
+                continue;
+            }
+            if (RANDOM.nextInt(4) == 0 && natural(world.getBlockState(pos.down()).getMaterial())) {
+                world.setBlockState(pos.down(), Blocks.NETHERRACK.getDefaultState(), 2);
+            }
+            if (world.isAirBlock(pos) && Blocks.FIRE.canPlaceBlockAt(world, pos)) {
+                world.setBlockState(pos, Blocks.FIRE.getDefaultState(), 3);
+            }
         }
     }
 

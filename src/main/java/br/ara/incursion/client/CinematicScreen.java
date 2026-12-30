@@ -37,11 +37,8 @@ public class CinematicScreen extends GuiScreen {
         }
         double clock = s.elapsedTicks + partialTicks;
         if (clock < PlanetPath.INTRO) {
-            // a câmera está subindo no próprio mundo: só faixas de cinema e o clarão final
-            int bar = height / 10;
-            drawRect(0, 0, width, bar, 0xFF000000);
-            drawRect(0, height - bar, width, height, 0xFF000000);
-            white((clock - (PlanetPath.INTRO - 15)) / 15);
+            // corte de cena
+            drawRect(0, 0, width, height, 0xFF000000);
             return;
         }
         double t = Math.min(1, (clock - PlanetPath.INTRO) / (s.cinematicTicks - PlanetPath.INTRO));
@@ -57,7 +54,6 @@ public class CinematicScreen extends GuiScreen {
             drawCenteredString(fontRenderer, "Mundo Bélico", 0, 0, (int) (title * 255) << 24 | 0xFFFFFF);
             GlStateManager.popMatrix();
         }
-        white(1 - t / 0.04);
         white(1 - Math.abs(t - EXPLODE - 0.03) / 0.04);
         white((t - 0.95) / 0.05);
     }
@@ -102,8 +98,8 @@ public class CinematicScreen extends GuiScreen {
         if (burst == 0 && gather == 0) {
             // distância: aproxima até encostar e depois um afunda no outro, cada vez mais devagar
             double d = t < CONTACT ? R + 9 * (1 - t / CONTACT) : R * (1 - 0.48 * (1 - (1 - hit) * (1 - hit)));
-            planet(mine, -d, 2.5, R, ex, ey, ez, time, hit > 0 ? 1 : 0);
-            planet(theirs, d, -2.5, R, ex, ey, ez, time, hit > 0 ? -1 : 0);
+            planet(mine, -d, 0, R, ex, ey, ez, time, hit > 0 ? 1 : 0);
+            planet(theirs, d, 0, R, ex, ey, ez, time, hit > 0 ? -1 : 0);
             if (hit > 0) {
                 ejecta(fire, hit, 0, d);
             }
@@ -122,11 +118,23 @@ public class CinematicScreen extends GuiScreen {
         }
         if (gather > 0) {
             double radius = R * 1.4;
-            if (gather < 0.9) {
-                BlockPlanet.assemble(RealPlanet.surface(war).toString(), a, b, radius, gather / 0.9);
-            } else {
-                planet(war, 0, 0, radius, ex, ey, ez, time, 0);
-                PlanetMesh.glow(0, 0, 0, radius * 1.05, fire, (float) (0.5 * (1 - gather) / 0.1));
+            // o Mundo Bélico continua feito de blocos depois de pronto
+            double built = Math.min(1, gather / 0.9);
+            GlStateManager.pushMatrix();
+            GlStateManager.rotate((float) (Math.max(0, t - GATHER) * 70), 0, 1, 0);
+            BlockPlanet.assemble(RealPlanet.surface(war).toString(), a, b, radius, built);
+            GlStateManager.popMatrix();
+            if (built >= 1) {
+                RealPlanet.Draw d = new RealPlanet.Draw();
+                d.style = war;
+                d.x = -ex;
+                d.y = -ey;
+                d.z = -ez;
+                d.radius = radius * 1.04;
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(ex, ey, ez);
+                RealPlanet.halo(d);
+                GlStateManager.popMatrix();
             }
         }
 

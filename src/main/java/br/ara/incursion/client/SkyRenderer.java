@@ -74,6 +74,7 @@ final class SkyRenderer {
         d.z = ground[2] + dir[2] * gap - ez;
         d.spin = time * 0.0004;
         d.crumble = damage * 0.45;
+        d.fire = s.looming ? 0 : (float) Math.max(0, Math.min(1, 1 - left / 4800));
 
         float arrival = Math.max(0, ClientIncursion.arrival - partialTicks);
         float since = arrival > 0 ? ARRIVAL - arrival : ARRIVAL;
@@ -83,7 +84,7 @@ final class SkyRenderer {
         double[] toward = {d.x / length, d.y / length, d.z / length};
         float fade = Math.min(1, arrival / 40F);
         if (arrival > 0) {
-            hole(toward, limit * 1.02, since, fade);
+            hole(toward, limit * 1.02, since, Math.min(1, arrival / 8F));
         }
         if (d.alpha > 0.01F) {
             RealPlanet.draw(d, time);
@@ -135,9 +136,14 @@ final class SkyRenderer {
         BufferBuilder buffer = tess.getBuffer();
         buffer.begin(GL11.GL_TRIANGLES, DefaultVertexFormats.POSITION_COLOR);
         for (int i = 0; i < RAYS; i++) {
+            double left = 1 - closed(i, since);
+            if (left <= 0) {
+                continue;
+            }
             vertex(buffer, at(c, 0, 0, distance), 0.07F, 0.05F, 0.13F, alpha);
             for (int k = i; k <= i + 1; k++) {
-                vertex(buffer, at(c, edge(k) * open, Math.PI * 2 * k / RAYS, distance), 0.11F, 0.08F, 0.2F, alpha);
+                vertex(buffer, at(c, edge(k) * open * left, Math.PI * 2 * k / RAYS, distance),
+                        0.11F, 0.08F, 0.2F, alpha);
             }
         }
         tess.draw();
@@ -146,6 +152,10 @@ final class SkyRenderer {
         for (int i = 0; i < 90; i++) {
             double theta = Math.sqrt(random.nextDouble()) * Math.toRadians(8) * open;
             double phi = random.nextDouble() * Math.PI * 2;
+            // as estrelas somem junto com o pedaço do céu que se fecha
+            if (theta > Math.toRadians(8) * (1 - closed((int) (phi / (Math.PI * 2) * RAYS), since))) {
+                continue;
+            }
             for (int k = 0; k < 4; k++) {
                 double[] p = at(c, theta, phi, distance * 0.999);
                 p[0] += (k == 1 || k == 2 ? 1 : -1) * distance * 0.0008;
@@ -153,8 +163,33 @@ final class SkyRenderer {
                 vertex(buffer, p, 1, 1, 1, alpha);
             }
         }
+        // cacos voltando para o lugar, um setor de cada vez
+        for (int i = 0; i < RAYS; i++) {
+            double done = closed(i, since);
+            if (done <= 0 || done >= 1) {
+                continue;
+            }
+            for (int piece = 0; piece < 3; piece++) {
+                double phi = Math.PI * 2 * (i + 0.2 + 0.3 * piece) / RAYS;
+                double theta = edge(i) * (1 - done) + Math.toRadians((9 + piece * 4) * (1 - done));
+                double size = Math.toRadians(1.3 + piece * 0.4);
+                float a2 = (float) Math.min(1, done * 4) * 0.95F;
+                double[][] shape = {{theta - size, phi}, {theta, phi + 0.14}, {theta + size, phi},
+                        {theta, phi - 0.14}};
+                for (double[] q : shape) {
+                    vertex(buffer, at(c, Math.max(0, q[0]), q[1], distance * 0.998), 0.75F, 0.86F, 1F, a2);
+                }
+            }
+        }
         tess.draw();
         PlanetMesh.restore();
+    }
+
+    /** 0 = setor aberto; 1 = céu reconstruído. */
+    private static double closed(int ray, float since) {
+        int order = Math.floorMod(ray * 7, RAYS);
+        double t = Math.max(0, Math.min(1, (since - 262 - order * 5) / 42.0));
+        return t * t * (3 - 2 * t);
     }
 
     private static void line(BufferBuilder b, double[] from, double[] to, double width, float alpha) {

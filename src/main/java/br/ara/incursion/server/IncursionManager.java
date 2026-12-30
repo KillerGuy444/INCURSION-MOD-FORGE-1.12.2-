@@ -311,6 +311,10 @@ public class IncursionManager {
         }
         WorldServer world = server.getWorld(state.impactDim);
         double toImpact = state.remainingTicks;
+        if (toImpact > -100) {
+            double rate = PlanetPath.fireRate(Math.max(0, toImpact) / 20);
+            ImpactEffects.fireRain(server, rate, v.destroyTerrain, tickCounter);
+        }
         if (toImpact <= 1200) {
             ImpactEffects.floatMobs(server, tickCounter);
         }
@@ -463,7 +467,7 @@ public class IncursionManager {
             return;
         }
         boolean impact = state.collided;
-        boolean fire = state.remainingTicks <= state.visual.stormSeconds * 20 && event.getSource().isFireDamage();
+        boolean fire = state.remainingTicks <= 6000 && event.getSource().isFireDamage();
         if (impact || fire) {
             event.setCanceled(true);
         }

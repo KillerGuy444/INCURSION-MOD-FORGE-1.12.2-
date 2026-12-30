@@ -25,6 +25,7 @@ final class ClientEffects {
     private static final Random RANDOM = new Random();
     private static final List<Debris> DEBRIS = new ArrayList<>();
     private static final List<Bolt> BOLTS = new ArrayList<>();
+    private static final List<double[]> METEORS = new ArrayList<>();
     /** {x, y, z, dano} enquanto os planetas estão se destruindo. */
     private static double[] impact;
 
@@ -48,6 +49,7 @@ final class ClientEffects {
     static void clear() {
         DEBRIS.clear();
         BOLTS.clear();
+        METEORS.clear();
         BlockPlanet.clear();
         impact = null;
     }
@@ -61,7 +63,18 @@ final class ClientEffects {
         BOLTS.add(bolt);
     }
 
+    private static void meteor(int x, int y, int z) {
+        if (METEORS.size() < 150) {
+            // {x, y, z do pouso, idade}
+            METEORS.add(new double[]{x + 0.5, y, z + 0.5, 0});
+        }
+    }
+
     static void floating(int x, int y, int z, int block) {
+        if (block < 0) {
+            meteor(x, y, z);
+            return;
+        }
         if (DEBRIS.size() >= 900) {
             return;
         }
@@ -86,6 +99,23 @@ final class ClientEffects {
     }
 
     static void tick(IncursionState s) {
+        for (Iterator<double[]> it = METEORS.iterator(); it.hasNext(); ) {
+            double[] m = it.next();
+            if (++m[3] < 30) {
+                continue;
+            }
+            it.remove();
+            Minecraft game = Minecraft.getMinecraft();
+            for (int i = 0; i < 8; i++) {
+                game.world.spawnParticle(net.minecraft.util.EnumParticleTypes.FLAME, m[0], m[1] + 0.3, m[2],
+                        RANDOM.nextGaussian() * 0.12, RANDOM.nextDouble() * 0.2, RANDOM.nextGaussian() * 0.12);
+            }
+            game.world.spawnParticle(net.minecraft.util.EnumParticleTypes.LAVA, m[0], m[1] + 0.3, m[2], 0, 0, 0);
+            if (RANDOM.nextInt(5) == 0) {
+                game.world.playSound(m[0], m[1], m[2], net.minecraft.init.SoundEvents.ITEM_FIRECHARGE_USE,
+                        net.minecraft.util.SoundCategory.WEATHER, 1F, 0.6F, false);
+            }
+        }
         for (Iterator<Bolt> it = BOLTS.iterator(); it.hasNext(); ) {
             if (++it.next().age > 8) {
                 it.remove();
@@ -153,6 +183,36 @@ final class ClientEffects {
         }
     }
 
+    /** Bolas de fogo com cauda, vindo na diagonal. */
+    private static void meteors(double camX, double camY, double camZ, float partialTicks) {
+        if (METEORS.isEmpty()) {
+            return;
+        }
+        PlanetMesh.additive();
+        Tessellator tess = Tessellator.getInstance();
+        BufferBuilder buffer = tess.getBuffer();
+        buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_COLOR);
+        for (double[] m : METEORS) {
+            double left = Math.max(0, 30 - m[3] - partialTicks);
+            double x = m[0] + left * 0.6 - camX, y = m[1] + left * 1.6 - camY, z = m[2] - left * 0.6 - camZ;
+            for (int axis = 0; axis < 2; axis++) {
+                double ax = axis == 0 ? 1 : 0, az = 1 - ax;
+                // cabeça em forma de losango
+                buffer.pos(x - ax * 0.7, y, z - az * 0.7).color(1F, 0.55F, 0.1F, 0.9F).endVertex();
+                buffer.pos(x, y - 0.7, z).color(1F, 0.8F, 0.3F, 0.9F).endVertex();
+                buffer.pos(x + ax * 0.7, y, z + az * 0.7).color(1F, 0.55F, 0.1F, 0.9F).endVertex();
+                buffer.pos(x, y + 0.7, z).color(1F, 0.95F, 0.6F, 0.9F).endVertex();
+                // cauda apontando para de onde veio
+                buffer.pos(x - ax * 0.45, y, z - az * 0.45).color(1F, 0.4F, 0.05F, 0.75F).endVertex();
+                buffer.pos(x + ax * 0.45, y, z + az * 0.45).color(1F, 0.4F, 0.05F, 0.75F).endVertex();
+                buffer.pos(x + 2.4, y + 6.4, z - 2.4).color(0.8F, 0.1F, 0F, 0F).endVertex();
+                buffer.pos(x + 2.4, y + 6.4, z - 2.4).color(0.8F, 0.1F, 0F, 0F).endVertex();
+            }
+        }
+        tess.draw();
+        PlanetMesh.restore();
+    }
+
     /** Bola de fogo no contato e muralha de poeira que se espalha pelo chão. */
     private static void blast(double x, double y, double z, double damage) {
         float fade = (float) Math.max(0.15, 1 - damage);
@@ -190,6 +250,7 @@ final class ClientEffects {
             renderer.renderBlockBrightness(d.block, 1F);
             GlStateManager.popMatrix();
         }
+        meteors(camX, camY, camZ, partialTicks);
         if (impact != null) {
             blast(impact[0] - camX, impact[1] - camY, impact[2] - camZ, impact[3]);
         }

@@ -133,7 +133,6 @@ public class ClientIncursion {
         Phase old = state.phase;
         if (incoming.phase == Phase.OUTRO) {
             closeScreen();
-            CameraRise.stop();
             ClientEffects.clear();
             outroTicks = OUTRO_LENGTH;
             state = incoming;
@@ -204,15 +203,11 @@ public class ClientIncursion {
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent event) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.world == null) {
-            CameraRise.stop();
-        }
         if (event.phase != TickEvent.Phase.END || mc.world == null || mc.isGamePaused()) {
             return;
         }
         clientTicks++;
         moveGround();
-        CameraRise.tick(state);
         StormWind.tick(storm(), state.visual == null ? 225 : state.visual.spaceAzimuth);
         solid(mc);
         if (arrival > 0) {
@@ -240,9 +235,6 @@ public class ClientIncursion {
             ClientEffects.tick(state);
         } else if (state.phase == Phase.CINEMATIC) {
             state.elapsedTicks++;
-            if (state.elapsedTicks < PlanetPath.INTRO) {
-                ClientEffects.tick(state);
-            }
             if (state.elapsedTicks == PlanetPath.INTRO + (int) ((state.cinematicTicks - PlanetPath.INTRO) * CinematicScreen.CONTACT)) {
                 sound(SoundEvents.ENTITY_GENERIC_EXPLODE, 0.5F);
                 sound(SoundEvents.ENTITY_LIGHTNING_THUNDER, 0.6F);
@@ -266,9 +258,8 @@ public class ClientIncursion {
 
     @SubscribeEvent
     public void onWorldRender(RenderWorldLastEvent event) {
-        CameraRise.drawPlayer(event.getPartialTicks());
         if (state.phase == Phase.COUNTDOWN || (state.phase == Phase.IDLE && state.looming)
-                || (state.phase == Phase.CINEMATIC && CameraRise.active())) {
+                ) {
             SkyRenderer.render(state, event.getPartialTicks());
         }
     }
@@ -319,7 +310,7 @@ public class ClientIncursion {
         int width = res.getScaledWidth();
         // clarão: cobre o último segundo e meio e a troca de mundo
         float flash = state.phase == Phase.OUTRO ? Math.min(1, outroTicks * 1.5F / OUTRO_LENGTH)
-                : Math.max(0, 1 - (state.remainingTicks + PlanetPath.AFTER) / 30F);
+                : 0;
         if (flash > 0.02F) {
             Gui.drawRect(0, 0, width, res.getScaledHeight(), (int) (flash * 255) << 24 | 0xFFF4E0);
         }
@@ -361,7 +352,6 @@ public class ClientIncursion {
             state = new IncursionState();
             outroTicks = 0;
             arrival = 0;
-            CameraRise.stop();
             stopMusic();
             musicDone = false;
             ClientEffects.clear();
