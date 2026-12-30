@@ -92,8 +92,8 @@ public class CinematicScreen extends GuiScreen {
         float[] fire = PlanetMesh.rgb(v.explosionColor);
         PlanetStyle mine = s.styleA;
         PlanetStyle theirs = ClientIncursion.invader(s);
-        String a = RealPlanet.surface(mine).toString(), b = RealPlanet.surface(theirs).toString();
         PlanetStyle war = new PlanetStyle("belico", "#3388FF");
+        String blocks = RealPlanet.surface(war).toString();
 
         if (burst == 0 && gather == 0) {
             // distância: aproxima até encostar e depois um afunda no outro, cada vez mais devagar
@@ -105,8 +105,8 @@ public class CinematicScreen extends GuiScreen {
             }
         } else if (gather == 0) {
             // a explosão é toda em blocos
-            BlockPlanet.explode(a, -R * 0.52, R, burst, -1);
-            BlockPlanet.explode(b, R * 0.52, R, burst, 1);
+            BlockPlanet.explode(blocks, -R * 0.52, R, burst, -1);
+            BlockPlanet.explode(blocks, R * 0.52, R, burst, 1);
         }
         if (burst > 0) {
             float fade = (float) Math.max(0, 1 - burst * 1.15);
@@ -122,7 +122,7 @@ public class CinematicScreen extends GuiScreen {
             double built = Math.min(1, gather / 0.9);
             GlStateManager.pushMatrix();
             GlStateManager.rotate((float) (Math.max(0, t - GATHER) * 70), 0, 1, 0);
-            BlockPlanet.assemble(RealPlanet.surface(war).toString(), a, b, radius, built);
+            BlockPlanet.assemble(blocks, blocks, blocks, radius, built);
             GlStateManager.popMatrix();
             if (built >= 1) {
                 RealPlanet.Draw d = new RealPlanet.Draw();

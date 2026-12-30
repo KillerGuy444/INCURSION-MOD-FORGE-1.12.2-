@@ -337,6 +337,11 @@ public class ClientIncursion {
         GlStateManager.scale(scale, scale, 1);
         font.drawStringWithShadow(title, -font.getStringWidth(title) / 2F, 0, color(state.visual.hudTitleColor));
         font.drawStringWithShadow(time, -font.getStringWidth(time) / 2F, 12, color(state.visual.hudTimerColor));
+        // dos 50 aos 40 segundos, piscando
+        if (state.remainingTicks <= 1000 && state.remainingTicks > 800 && state.remainingTicks / 10 % 2 == 0) {
+            String warning = "Foreign Object Entering The Atmosphere!";
+            font.drawStringWithShadow(warning, -font.getStringWidth(warning) / 2F, 26, 0xFF3333);
+        }
         GlStateManager.popMatrix();
         GlStateManager.color(1, 1, 1, 1);
     }

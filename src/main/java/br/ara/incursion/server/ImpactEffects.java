@@ -102,18 +102,23 @@ final class ImpactEffects {
         }
     }
 
-    /** Gravidade instável: cada criatura sobe por 2 segundos, volta ao chão e repete. */
+    static final String FLOAT_TAG = "IncursionFloat";
+
+    /** Gravidade instável: sobem 30 blocos, pairam, descem devagar e repetem. */
     static void floatMobs(MinecraftServer server, int tick) {
         java.util.Set<EntityLiving> mobs = new java.util.HashSet<>();
         for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
             mobs.addAll(player.getServerWorld().getEntitiesWithinAABB(EntityLiving.class,
-                    player.getEntityBoundingBox().grow(48)));
+                    player.getEntityBoundingBox().grow(48, 64, 48)));
         }
         for (EntityLiving mob : mobs) {
-            int cycle = (tick + mob.getEntityId() % 30) % 100;
-            if (cycle < 40) {
-                mob.motionY = cycle < 20 ? 0.09 : 0.01;
+            int cycle = (tick + mob.getEntityId() % 20) % 200;
+            if (cycle < 160) {
+                // 60 ticks subindo a 0,5 bloco = 30 blocos
+                mob.motionY = cycle < 60 ? 0.5 : cycle < 80 ? 0.04 : -0.4;
                 mob.velocityChanged = true;
+                // protege da queda mesmo se o evento for cancelado com o mob no alto
+                mob.getEntityData().setLong(FLOAT_TAG, mob.world.getTotalWorldTime() + 400);
             }
             mob.fallDistance = 0;
         }

@@ -76,7 +76,11 @@ final class BlockPlanet {
                     c.x = cx;
                     c.y = cy;
                     c.z = cz;
-                    paint(c, color, r < N - 1.1, random);
+                    if (texture.contains("belico") && r >= N - 1.1) {
+                        paintWar(c, color);
+                    } else {
+                        paint(c, color, r < N - 1.1, random);
+                    }
                     c.speed = 0.4F + random.nextFloat() * 1.4F;
                     c.rx = random.nextFloat() - 0.5F;
                     c.ry = random.nextFloat() - 0.5F;
@@ -119,6 +123,33 @@ final class BlockPlanet {
         c.r = tr;
         c.g = tg;
         c.b = tb;
+    }
+
+    /** Blocos do Mundo Bélico: {textura, cor de referência, tom aplicado}. */
+    private static final Object[][] WAR = {
+            {"grass_top", 0x5AA03C, 0x73C04E}, {"sand", 0xDBCFA3, 0xFFFFFF}, {"snow", 0xF0FAFA, 0xFFFFFF},
+            {"red_sand", 0xA95821, 0xFFFFFF}, {"mycelium_top", 0x6F6369, 0xFFFFFF},
+            {"netherrack", 0x6F3634, 0xFFFFFF}, {"ice_packed", 0x8DB4FA, 0xFFFFFF},
+            {"water_still", 0x2D4BBE, 0x3F68E0}, {"grass_top", 0x2D5F28, 0x3F7A34},
+            {"stone", 0x7D7D7D, 0xFFFFFF}, {"magma", 0xE66E1E, 0xFFFFFF}, {"sea_lantern", 0xAFEBE6, 0xFFFFFF}};
+
+    private static void paintWar(Cube c, int color) {
+        Object[] best = WAR[0];
+        long closest = Long.MAX_VALUE;
+        for (Object[] option : WAR) {
+            int other = (Integer) option[1];
+            long r = (color >> 16 & 255) - (other >> 16 & 255), g = (color >> 8 & 255) - (other >> 8 & 255);
+            long b = (color & 255) - (other & 255);
+            if (r * r + g * g + b * b < closest) {
+                closest = r * r + g * g + b * b;
+                best = option;
+            }
+        }
+        int tint = (Integer) best[2];
+        c.sprite = Minecraft.getMinecraft().getTextureMapBlocks().getAtlasSprite("minecraft:blocks/" + best[0]);
+        c.r = (tint >> 16 & 255) / 255F;
+        c.g = (tint >> 8 & 255) / 255F;
+        c.b = (tint & 255) / 255F;
     }
 
     private static void cube(BufferBuilder buffer, Cube c, double px, double py, double pz, double half,

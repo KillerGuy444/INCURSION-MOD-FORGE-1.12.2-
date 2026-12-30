@@ -73,7 +73,6 @@ final class SkyRenderer {
         d.y = ground[1] + radius - 14 * damage + dir[1] * gap - ey;
         d.z = ground[2] + dir[2] * gap - ez;
         d.spin = time * 0.0004;
-        d.crumble = damage * 0.45;
         d.fire = s.looming ? 0 : (float) Math.max(0, Math.min(1, 1 - left / 4800));
 
         float arrival = Math.max(0, ClientIncursion.arrival - partialTicks);

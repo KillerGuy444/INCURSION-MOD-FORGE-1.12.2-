@@ -23,6 +23,7 @@ import net.minecraft.util.text.TextComponentString;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.DimensionManager;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.PlayerEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
@@ -452,6 +453,15 @@ public class IncursionManager {
                 && event.world.provider instanceof RealityWorldProvider
                 && ((WorldServer) event.world).areAllPlayersAsleep()) {
             morning();
+        }
+    }
+
+    /** Mobs que flutuaram não se machucam ao voltar ao chão. */
+    @SubscribeEvent
+    public void onFall(LivingFallEvent event) {
+        if (event.getEntityLiving().getEntityData().getLong(ImpactEffects.FLOAT_TAG)
+                >= event.getEntityLiving().world.getTotalWorldTime()) {
+            event.setCanceled(true);
         }
     }
 
