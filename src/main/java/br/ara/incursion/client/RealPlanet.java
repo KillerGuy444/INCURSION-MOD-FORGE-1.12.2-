@@ -177,7 +177,7 @@ final class RealPlanet {
     /** Halo suave em volta da silhueta, sempre de frente para a câmera. */
     static void halo(Draw d) {
         double d2 = d.x * d.x + d.y * d.y + d.z * d.z, r2 = d.radius * d.radius;
-        if (d2 <= r2 * 1.3 || d.squash != 0) {
+        if (d2 <= r2 * 1.3) {
             return;
         }
         double k = 1 - r2 / d2;
@@ -206,9 +206,24 @@ final class RealPlanet {
                 for (int e = 0; e < 2; e++) {
                     double r = ring * radii[band + e];
                     float white = band + e == 1 ? 0.5F : 0F;
-                    buffer.pos(cx + (ux * cos + vx * sin) * r, cy + vy * sin * r, cz + (uz * cos + vz * sin) * r)
-                            .color(c[0] + (1 - c[0]) * white, c[1] + (1 - c[1]) * white,
-                                    c[2] + (1 - c[2]) * white, alphas[band + e] * d.alpha).endVertex();
+                    double x = cx + (ux * cos + vx * sin) * r, y = cy + vy * sin * r;
+                    double z = cz + (uz * cos + vz * sin) * r;
+                    float heat = 0;
+                    if (d.squash != 0) {
+                        // achata no plano de contato junto com o planeta e esquenta ali
+                        double over = d.squash * (x - d.planeX);
+                        if (over > 0) {
+                            x = d.planeX - d.squash * 0.02 * d.radius;
+                            double bulge = 1 + over / d.radius * 0.45;
+                            y = d.y + (y - d.y) * bulge;
+                            z = d.z + (z - d.z) * bulge;
+                        }
+                        heat = (float) Math.max(0, Math.min(1, 1 + over / (d.radius * 0.35)));
+                    }
+                    float red = c[0] + (1 - c[0]) * white, green = c[1] + (1 - c[1]) * white;
+                    float blue = c[2] + (1 - c[2]) * white;
+                    buffer.pos(x, y, z).color(red + (1F - red) * heat, green + (0.45F - green) * heat,
+                            blue + (0.1F - blue) * heat, alphas[band + e] * d.alpha).endVertex();
                 }
             }
             tess.draw();

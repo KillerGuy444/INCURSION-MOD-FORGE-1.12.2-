@@ -126,10 +126,14 @@ public class CinematicScreen extends GuiScreen {
             if (t < REAL) {
                 GlStateManager.pushMatrix();
                 GlStateManager.rotate(spin, 0, 1, 0);
-                BlockPlanet.assemble(blocks, blocks, blocks, radius, gather);
+                // o impulso da explosão vai freando aos poucos, sem parar de repente
+                double start = (GATHER - EXPLODE) / 0.16;
+                double drift = start + 0.25 * (1 - Math.exp(-((t - EXPLODE) / 0.16 - start) / 0.25));
+                BlockPlanet.assemble(blocks, R * 0.52, R, drift, radius, gather);
                 GlStateManager.popMatrix();
             } else {
-                planet(new PlanetStyle("guerra", "#3388FF"), 0, 0, radius, ex, ey, ez, 0, 0);
+                planet(new PlanetStyle("guerra", "#3388FF"), 0, 0, radius, ex, ey, ez,
+                        (Math.toRadians(spin) - radius * 0.01) / 0.002, 0);
             }
         }
 

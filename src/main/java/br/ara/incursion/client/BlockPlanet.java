@@ -197,6 +197,17 @@ final class BlockPlanet {
         return buffer;
     }
 
+    /** Posição {x, y, z, ângulo} de um bloco durante a explosão; usada também na reconstrução. */
+    private static double[] flying(Cube c, double x, double radius, double burst, int away) {
+        double unit = radius / N;
+        // quem está perto do ponto de contato (x = 0) sai primeiro
+        double delay = 0.3 * Math.min(1, Math.abs(x + c.x * unit) / (radius * 2));
+        double t = Math.max(0, burst - delay);
+        double reach = t * c.speed * radius * 2.6;
+        return new double[]{x + c.x * unit + (c.x / N + away * 0.5) * reach, c.y * unit + (c.y / N + c.ry) * reach,
+                c.z * unit + (c.z / N + c.rz) * reach, t * 9};
+    }
+
     /**
      * @param burst 0 = planeta inteiro; 1 = blocos espalhados
      * @param away  -1 ou 1: lado para o qual o planeta é arremessado
@@ -204,38 +215,35 @@ final class BlockPlanet {
     static void explode(String texture, double x, double radius, double burst, int away) {
         List<Cube> cubes = cubes(texture);
         BufferBuilder buffer = begin();
-        double unit = radius / N;
         for (Cube c : cubes) {
-            // quem está perto do ponto de contato (x = 0) sai primeiro
-            double delay = 0.3 * Math.min(1, Math.abs(x + c.x * unit) / (radius * 2));
-            double t = Math.max(0, burst - delay);
-            double reach = t * c.speed * radius * 2.6;
-            cube(buffer, c, x + c.x * unit + (c.x / N + away * 0.5) * reach, c.y * unit + (c.y / N + c.ry) * reach,
-                    c.z * unit + (c.z / N + c.rz) * reach, unit * 0.52, t * 9);
+            double[] p = flying(c, x, radius, burst, away);
+            cube(buffer, c, p[0], p[1], p[2], radius / N * 0.52, p[3]);
         }
         Tessellator.getInstance().draw();
     }
 
-    /** Blocos dos dois mundos voam até formar o novo planeta (progress de 0 a 1). */
-    static void assemble(String target, String first, String second, double radius, double progress) {
-        List<Cube> to = cubes(target), a = cubes(first), b = cubes(second);
+    /**
+     * Os mesmos blocos das duas explosões fazem a volta e formam o novo planeta.
+     *
+     * @param offset   distância do centro de cada planeta que explodiu
+     * @param radius   raio deles
+     * @param burst    continuação do movimento da explosão
+     * @param progress de 0 (ainda voando) a 1 (planeta pronto)
+     */
+    static void assemble(String texture, double offset, double radius, double burst, double target,
+                         double progress) {
+        List<Cube> cubes = cubes(texture);
         BufferBuilder buffer = begin();
-        double unit = radius / N;
-        for (int i = 0; i < to.size(); i++) {
-            Cube c = to.get(i);
-            List<Cube> source = (i & 1) == 0 ? a : b;
-            Cube from = source.get(i % source.size());
-            double p = Math.max(0, Math.min(1, progress * 1.6 - (c.speed - 0.4) * 0.4));
-            double eased = p * p * (3 - 2 * p);
-            double far = radius * (1.6 + from.speed * 1.8);
-            double x = from.x / N * far + from.rx * radius, y = from.y / N * far + from.ry * radius;
-            double z = from.z / N * far + from.rz * radius;
-            // o bloco mantém a aparência do mundo de origem até quase encaixar
-            Cube look = eased < 0.7 ? from : c;
-            double swirl = (1 - eased) * 2.5;
-            double sx = x * Math.cos(swirl) - z * Math.sin(swirl), sz = x * Math.sin(swirl) + z * Math.cos(swirl);
-            cube(buffer, look, sx + (c.x * unit - sx) * eased, y + (c.y * unit - y) * eased,
-                    sz + (c.z * unit - sz) * eased, unit * 0.52, (1 - eased) * 8);
+        double unit = target / N;
+        for (int away = -1; away <= 1; away += 2) {
+            for (Cube c : cubes) {
+                double[] from = flying(c, away * offset, radius, burst, away);
+                double p = Math.max(0, Math.min(1, progress * 1.6 - (c.speed - 0.4) * 0.4));
+                double eased = p * p * (3 - 2 * p);
+                double half = (radius / N + (unit - radius / N) * eased) * 0.52;
+                cube(buffer, c, from[0] + (c.x * unit - from[0]) * eased, from[1] + (c.y * unit - from[1]) * eased,
+                        from[2] + (c.z * unit - from[2]) * eased, half, from[3] * (1 - eased));
+            }
         }
         Tessellator.getInstance().draw();
     }
