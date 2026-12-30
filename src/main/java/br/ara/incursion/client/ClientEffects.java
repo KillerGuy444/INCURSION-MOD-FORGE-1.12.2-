@@ -6,7 +6,6 @@ import br.ara.incursion.util.PlanetPath;
 import net.minecraft.block.BlockStone;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.BlockRendererDispatcher;
 import net.minecraft.client.renderer.BufferBuilder;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.Tessellator;
@@ -64,7 +63,7 @@ final class ClientEffects {
     }
 
     private static void meteor(int x, int y, int z) {
-        if (METEORS.size() < 150) {
+        if (METEORS.size() < 80) {
             // {x, y, z do pouso, idade}
             METEORS.add(new double[]{x + 0.5, y, z + 0.5, 0});
         }
@@ -75,7 +74,7 @@ final class ClientEffects {
             meteor(x, y, z);
             return;
         }
-        if (DEBRIS.size() >= 900) {
+        if (DEBRIS.size() >= 260) {
             return;
         }
         Debris d = new Debris();
@@ -142,7 +141,7 @@ final class ClientEffects {
         double damage = PlanetPath.damage(s.remainingTicks);
         impact = new double[]{s.impactX, s.impactY, s.impactZ, damage};
         // pedaços do planeta invasor caindo como blocos e explosões no ponto de contato
-        for (int i = 0; i < 10 && DEBRIS.size() < 900; i++) {
+        for (int i = 0; i < 4 && DEBRIS.size() < 260; i++) {
             double angle = RANDOM.nextDouble() * Math.PI * 2, spread = RANDOM.nextDouble() * (15 + 50 * damage);
             Debris d = new Debris();
             d.x = d.px = s.impactX + Math.cos(angle) * spread;
@@ -155,7 +154,8 @@ final class ClientEffects {
             d.block = randomBlock();
             DEBRIS.add(d);
         }
-        for (int i = 0; i < 5; i++) {
+        // partículas de explosão são pesadas: uma a cada 4 ticks basta
+        for (int i = 0; i < (s.remainingTicks % 4 == 0 ? 1 : 0); i++) {
             double angle = RANDOM.nextDouble() * Math.PI * 2, ring = 6 + 110 * damage;
             mc.world.spawnParticle(net.minecraft.util.EnumParticleTypes.EXPLOSION_HUGE, true,
                     s.impactX + Math.cos(angle) * ring * (i < 3 ? 1 : RANDOM.nextDouble()),
@@ -167,7 +167,7 @@ final class ClientEffects {
                     1.5F, 0.5F + RANDOM.nextFloat() * 0.4F, false);
         }
         double crater = PlanetPath.craterRadius(damage, v.craterRadius);
-        for (int i = 0; i < 12 && DEBRIS.size() < 900; i++) {
+        for (int i = 0; i < 4 && DEBRIS.size() < 260; i++) {
             double angle = RANDOM.nextDouble() * Math.PI * 2;
             double speed = 0.2 + RANDOM.nextDouble() * 0.9;
             Debris d = new Debris();
@@ -236,19 +236,26 @@ final class ClientEffects {
 
     static void render(double camX, double camY, double camZ, float partialTicks) {
         Minecraft mc = Minecraft.getMinecraft();
-        BlockRendererDispatcher renderer = mc.getBlockRendererDispatcher();
         mc.getTextureManager().bindTexture(TextureMap.LOCATION_BLOCKS_TEXTURE);
         GlStateManager.enableTexture2D();
         GlStateManager.enableDepth();
         GlStateManager.depthMask(true);
-        for (Debris d : DEBRIS) {
-            GlStateManager.pushMatrix();
-            GlStateManager.translate(d.px + (d.x - d.px) * partialTicks - camX,
-                    d.py + (d.y - d.py) * partialTicks - camY, d.pz + (d.z - d.pz) * partialTicks - camZ);
-            GlStateManager.rotate((d.age + partialTicks) * (d.rising ? 1 : 9), 1, 0.6F, 0.3F);
-            GlStateManager.scale(d.size, d.size, d.size);
-            renderer.renderBlockBrightness(d.block, 1F);
-            GlStateManager.popMatrix();
+        GlStateManager.disableCull();
+        GlStateManager.color(1, 1, 1, 1);
+        if (!DEBRIS.isEmpty()) {
+            Tessellator batch = Tessellator.getInstance();
+            BufferBuilder blocks = batch.getBuffer();
+            blocks.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
+            for (Debris d : DEBRIS) {
+                boolean grass = d.block.getBlock() == Blocks.GRASS;
+                BlockPlanet.debris(blocks, grass ? mc.getTextureMapBlocks().getAtlasSprite("minecraft:blocks/grass_top")
+                                : mc.getBlockRendererDispatcher().getBlockModelShapes().getTexture(d.block),
+                        grass ? 0.55F : 1F, grass ? 0.78F : 1F, grass ? 0.35F : 1F,
+                        d.px + (d.x - d.px) * partialTicks - camX, d.py + (d.y - d.py) * partialTicks - camY,
+                        d.pz + (d.z - d.pz) * partialTicks - camZ, d.size * 0.5,
+                        (d.age + partialTicks) * (d.rising ? 0.02 : 0.15));
+            }
+            batch.draw();
         }
         meteors(camX, camY, camZ, partialTicks);
         if (impact != null) {

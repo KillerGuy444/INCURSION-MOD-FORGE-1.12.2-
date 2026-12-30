@@ -63,7 +63,7 @@ final class BlockPlanet {
                 for (int z = -N; z < N; z++) {
                     double cx = x + 0.5, cy = y + 0.5, cz = z + 0.5;
                     double r = Math.sqrt(cx * cx + cy * cy + cz * cz);
-                    if (r > N || r < N - 2.2) {
+                    if (r > N || r < N - 1.25) {
                         continue;
                     }
                     int color = 0x808080;
@@ -151,6 +151,20 @@ final class BlockPlanet {
         c.g = (tint >> 8 & 255) / 255F;
         c.b = (tint & 255) / 255F;
     }
+
+    /** Acrescenta um bloco girando a um desenho já aberto (usado pelos destroços no mundo). */
+    static void debris(BufferBuilder buffer, TextureAtlasSprite sprite, float r, float g, float b,
+                       double x, double y, double z, double half, double angle) {
+        SHARED.sprite = sprite;
+        SHARED.r = r;
+        SHARED.g = g;
+        SHARED.b = b;
+        SHARED.rx = 0.5F;
+        SHARED.ry = 0.3F;
+        cube(buffer, SHARED, x, y, z, half, angle);
+    }
+
+    private static final Cube SHARED = new Cube();
 
     private static void cube(BufferBuilder buffer, Cube c, double px, double py, double pz, double half,
                              double angle) {

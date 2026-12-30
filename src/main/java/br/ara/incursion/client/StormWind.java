@@ -53,7 +53,7 @@ final class StormWind {
             mc.getSoundHandler().playSound(howl);
         }
         double az = Math.toRadians(azimuth), vx = -Math.sin(az), vz = Math.cos(az);
-        for (int i = 0; i < 14 * strength; i++) {
+        for (int i = 0; i < 6 * strength; i++) {
             double x = mc.player.posX + RANDOM.nextInt(33) - 16 - vx * 8;
             double y = mc.player.posY + RANDOM.nextDouble() * 9;
             double z = mc.player.posZ + RANDOM.nextInt(33) - 16 - vz * 8;

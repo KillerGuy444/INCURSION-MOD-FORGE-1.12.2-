@@ -16,7 +16,9 @@ import java.util.Random;
 
 /** Espaço: os planetas se esmagam no ponto de contato, se partem e formam o Mundo Bélico. */
 public class CinematicScreen extends GuiScreen {
-    static final double CONTACT = 0.1, EXPLODE = 0.45, GATHER = 0.64;
+    static final double CONTACT = 0.1, EXPLODE = 0.4, GATHER = 0.52;
+    /** quando os blocos terminam de se juntar e quando o mundo vira realista */
+    private static final double BUILT = 0.72, REAL = 0.8;
     private static final double R = 16;
 
     @Override
@@ -55,6 +57,7 @@ public class CinematicScreen extends GuiScreen {
             GlStateManager.popMatrix();
         }
         white(1 - Math.abs(t - EXPLODE - 0.03) / 0.04);
+        white(1 - Math.abs(t - REAL) / 0.025);
         white((t - 0.95) / 0.05);
     }
 
@@ -68,8 +71,8 @@ public class CinematicScreen extends GuiScreen {
     private void scene(IncursionState s, double t) {
         VisualSettings v = s.visual;
         double hit = Math.max(0, Math.min(1, (t - CONTACT) / (EXPLODE - CONTACT)));
-        double burst = Math.max(0, Math.min(1, (t - EXPLODE) / 0.35));
-        double gather = Math.max(0, Math.min(1, (t - GATHER) / 0.24));
+        double burst = Math.max(0, Math.min(1, (t - EXPLODE) / 0.16));
+        double gather = Math.max(0, Math.min(1, (t - GATHER) / (BUILT - GATHER)));
         double angle = Math.toRadians(-22 + 40 * t);
         double camera = 82 + 40 * burst - 40 * gather;
         double ex = Math.sin(angle) * camera, ey = 12, ez = Math.cos(angle) * camera;
@@ -118,23 +121,15 @@ public class CinematicScreen extends GuiScreen {
         }
         if (gather > 0) {
             double radius = R * 1.4;
-            // o Mundo Bélico continua feito de blocos depois de pronto
-            double built = Math.min(1, gather / 0.9);
-            GlStateManager.pushMatrix();
-            GlStateManager.rotate((float) (Math.max(0, t - GATHER) * 70), 0, 1, 0);
-            BlockPlanet.assemble(blocks, blocks, blocks, radius, built);
-            GlStateManager.popMatrix();
-            if (built >= 1) {
-                RealPlanet.Draw d = new RealPlanet.Draw();
-                d.style = war;
-                d.x = -ex;
-                d.y = -ey;
-                d.z = -ez;
-                d.radius = radius * 1.04;
+            // primeiro em blocos; depois de um instante, o mundo aparece realista
+            float spin = (float) (Math.max(0, t - GATHER) * 70);
+            if (t < REAL) {
                 GlStateManager.pushMatrix();
-                GlStateManager.translate(ex, ey, ez);
-                RealPlanet.halo(d);
+                GlStateManager.rotate(spin, 0, 1, 0);
+                BlockPlanet.assemble(blocks, blocks, blocks, radius, gather);
                 GlStateManager.popMatrix();
+            } else {
+                planet(new PlanetStyle("guerra", "#3388FF"), 0, 0, radius, ex, ey, ez, 0, 0);
             }
         }
 
@@ -154,7 +149,7 @@ public class CinematicScreen extends GuiScreen {
         d.y = y - ey;
         d.z = -ez;
         d.radius = radius;
-        d.spin = time * 0.002 + (squash < 0 ? 2.5 : 0);
+        d.spin = time * 0.002 + (squash < 0 ? 2.5 : 0) + radius * 0.01;
         d.squash = squash;
         d.planeX = -ex;
         GlStateManager.pushMatrix();

@@ -68,11 +68,12 @@ final class SkyRenderer {
         RealPlanet.Draw d = new RealPlanet.Draw();
         d.style = ClientIncursion.invader(s);
         d.limit = limit;
+        d.behindWorld = true;
         d.radius = radius;
         d.x = ground[0] + dir[0] * gap - ex;
         d.y = ground[1] + radius - 14 * damage + dir[1] * gap - ey;
         d.z = ground[2] + dir[2] * gap - ez;
-        d.spin = time * 0.0004;
+        d.spin = 0;
         d.fire = s.looming ? 0 : (float) Math.max(0, Math.min(1, 1 - left / 4800));
 
         float arrival = Math.max(0, ClientIncursion.arrival - partialTicks);

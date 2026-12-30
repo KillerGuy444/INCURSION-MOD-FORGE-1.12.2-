@@ -35,13 +35,13 @@ public class VisualSettings {
     /** Distância (ao norte) do ponto de impacto no início. */
     public int invaderOffset = 140;
     /** Duração da cena no espaço. */
-    public int spaceSeconds = 16;
+    public int spaceSeconds = 20;
     /** Distância do ponto de impacto até o jogador, em blocos. */
     public int impactDistance = 90;
     /** false = sem cratera, lava nem fogo. */
     public boolean destroyTerrain = true;
     /** Raio da cratera. Diminua se o jogo travar. */
-    public int craterRadius = 60;
+    public int craterRadius = 45;
 
     public String skyTintColor = "#5A1030";
     public float skyTintStrength = 0.65F;

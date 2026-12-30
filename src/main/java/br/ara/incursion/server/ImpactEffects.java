@@ -24,7 +24,7 @@ import java.util.Random;
 
 /** Raios, blocos flutuantes, cratera e rachaduras. Tudo aqui altera o mundo de verdade. */
 final class ImpactEffects {
-    private static final int CRACKS = 7, CRACK_LENGTH = 180;
+    private static final int CRACKS = 7, CRACK_LENGTH = 140;
     private static final Random RANDOM = new Random();
     private static final List<int[]> columns = new ArrayList<>();
     private static int next;
@@ -116,7 +116,9 @@ final class ImpactEffects {
             if (cycle < 160) {
                 // 60 ticks subindo a 0,5 bloco = 30 blocos
                 mob.motionY = cycle < 60 ? 0.5 : cycle < 80 ? 0.04 : -0.4;
-                mob.velocityChanged = true;
+                if (tick % 4 == 0) {
+                    mob.velocityChanged = true;
+                }
                 // protege da queda mesmo se o evento for cancelado com o mob no alto
                 mob.getEntityData().setLong(FLOAT_TAG, mob.world.getTotalWorldTime() + 400);
             }
@@ -183,7 +185,7 @@ final class ImpactEffects {
             }
             columns.sort((a, b) -> Integer.compare(a[0] * a[0] + a[1] * a[1], b[0] * b[0] + b[1] * b[1]));
         }
-        int budget = 1200;
+        int budget = 350;
         while (budget > 0 && next < columns.size()) {
             int[] c = columns.get(next);
             double d2 = c[0] * c[0] + c[1] * c[1];
@@ -197,9 +199,10 @@ final class ImpactEffects {
         }
         // rachaduras gigantes: atravessam a pedra, com obsidiana e lava no fundo
         int goal = (int) (CRACK_LENGTH * Math.min(1, damage * 1.3));
-        for (int step = 0; step < 2 && crack < goal; step++) {
+        // uma fileira a cada 2 ticks: mudar muitos blocos de uma vez trava o jogo
+        for (int step = 0; step < 1 && crack < goal && state.remainingTicks % 2 == 0; step++) {
             crack++;
-            int width = 2 + (int) (6 * (1 - crack / (double) CRACK_LENGTH));
+            int width = 2 + (int) (3 * (1 - crack / (double) CRACK_LENGTH));
             for (int i = 0; i < CRACKS; i++) {
                 // a primeira rachadura vai na direção do jogador (sul)
                 double angle = Math.PI * 3 / 4 + i * Math.PI * 2 / CRACKS + Math.sin(crack * 0.09 + i * 2) * 0.12;
@@ -208,7 +211,7 @@ final class ImpactEffects {
                 for (int w = -width / 2; w <= width / 2; w++) {
                     int x = (int) Math.floor(cx - Math.sin(angle) * w);
                     int z = (int) Math.floor(cz + Math.cos(angle) * w);
-                    trench(world, x, z, Math.max(9, state.impactY - 52), state.impactY + 48, true);
+                    trench(world, x, z, Math.max(9, state.impactY - 40), state.impactY + 48, true);
                 }
             }
         }
