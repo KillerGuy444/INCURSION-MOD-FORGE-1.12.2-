@@ -135,9 +135,8 @@ final class RealPlanet {
     }
 
     /** Só durante a colisão no espaço a malha precisa ser recalculada (com metade dos vértices). */
-    private static void squashed(Draw d) {
-        double[][] height = relief(surface(d.style));
-        double cos = Math.cos(d.spin), sin = Math.sin(d.spin);
+    private static void squashed(Draw d, double[][] height, double scale, double spin, double gapToPlane) {
+        double cos = Math.cos(spin), sin = Math.sin(spin);
         Tessellator tess = Tessellator.getInstance();
         BufferBuilder buffer = tess.getBuffer();
         buffer.begin(GL11.GL_QUADS, DefaultVertexFormats.POSITION_TEX_COLOR);
@@ -147,12 +146,12 @@ final class RealPlanet {
                 for (int[] k : corners) {
                     double[] n = N[k[0]][k[1]];
                     double nx = n[0] * cos + n[2] * sin, nz = -n[0] * sin + n[2] * cos;
-                    double up = 1 + height[k[0]][k[1]];
+                    double up = scale + (height == null ? 0 : height[k[0]][k[1]]);
                     double x = d.x + nx * up * d.radius, y = d.y + n[1] * up * d.radius;
                     double z = d.z + nz * up * d.radius;
                     double over = d.squash * (x - d.planeX);
                     if (over > 0) {
-                        x = d.planeX - d.squash * 0.02 * d.radius;
+                        x = d.planeX - d.squash * gapToPlane * d.radius;
                         double bulge = 1 + over / d.radius * 0.45;
                         y = d.y + (y - d.y) * bulge;
                         z = d.z + (z - d.z) * bulge;
@@ -276,7 +275,14 @@ final class RealPlanet {
         mc.getTextureManager().bindTexture(texture);
         smooth();
         if (d.squash != 0) {
-            squashed(d);
+            squashed(d, relief(texture), 1, d.spin, 0.02);
+            // as nuvens também se achatam contra o plano de contato
+            GlStateManager.blendFunc(GlStateManager.SourceFactor.SRC_ALPHA,
+                    GlStateManager.DestFactor.ONE_MINUS_SRC_ALPHA);
+            GlStateManager.depthMask(false);
+            mc.getTextureManager().bindTexture(CLOUDS);
+            smooth();
+            squashed(d, null, 1.085, d.spin + Math.toRadians(time * 0.02 % 360), 0.025);
         } else {
             int surface = list(texture, relief(texture), 1);
             GlStateManager.pushMatrix();
