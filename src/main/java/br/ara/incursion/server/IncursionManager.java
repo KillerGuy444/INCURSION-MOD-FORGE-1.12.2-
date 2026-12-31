@@ -7,6 +7,7 @@ import br.ara.incursion.network.IncursionState.Phase;
 import br.ara.incursion.network.Network;
 import br.ara.incursion.network.PacketRegisterDimension;
 import br.ara.incursion.network.PacketState;
+import br.ara.incursion.network.PacketFloat;
 import br.ara.incursion.util.PlanetPath;
 import br.ara.incursion.util.RealityCode;
 import br.ara.incursion.util.TimeParser;
@@ -57,6 +58,7 @@ public class IncursionManager {
             }
         }
         registered.clear();
+        MissileControl.reset();
         state = new IncursionState();
         server = null;
     }
@@ -79,6 +81,7 @@ public class IncursionManager {
         state.totalTicks = state.remainingTicks = seconds * 20;
         state.cinematicTicks = IncursionConfig.get().cinematicSeconds * 20;
         ImpactEffects.reset();
+        state.hits = RealityData.get(server).missileHits;
         refreshVisuals();
         broadcast();
     }
@@ -157,6 +160,7 @@ public class IncursionManager {
         data.appeared = false;
         data.invader = "";
         data.anchored = false;
+        data.missileHits = 0;
         data.markDirty();
     }
 
@@ -229,6 +233,9 @@ public class IncursionManager {
         long appearAt = Math.max(5, config.autoAppearSeconds) * 20L;
         s.loomProgress = (float) Math.max(0, Math.min(1,
                 (data.cycleTicks - appearAt) / (Math.max(1, data.autoWaitDays) * 24000.0)));
+        s.codeA = currentCode();
+        s.etaTicks = Math.max(0, appearAt + Math.max(1, data.autoWaitDays) * 24000L - data.cycleTicks);
+        s.hits = data.missileHits;
         copyAnchor(s);
         return s;
     }
@@ -354,6 +361,75 @@ public class IncursionManager {
         resetAuto();
     }
 
+    public static boolean planetPresent() {
+        if (active()) {
+            return state.phase == Phase.COUNTDOWN && state.repelTicks == 0 && state.remainingTicks > 0;
+        }
+        return looming();
+    }
+
+    /** Cada acerto atrasa o impacto; com 100 o planeta vai embora. */
+    static void missileHit(boolean argos) {
+        if (!planetPresent()) {
+            return;
+        }
+        RealityData data = RealityData.get(server);
+        int bonus = argos ? 400 : 200;
+        data.missileHits++;
+        // o atraso vale tanto para a contagem quanto para o ciclo de dias
+        data.cycleTicks -= bonus;
+        data.markDirty();
+        if (active()) {
+            state.remainingTicks += bonus;
+            state.totalTicks += bonus;
+            state.hits = data.missileHits;
+        }
+        server.getPlayerList().sendMessage(new TextComponentString(
+                "Míssil no alvo! +" + bonus / 20 + "s (" + data.missileHits + "/100)"));
+        if (data.missileHits >= 100) {
+            repel();
+        } else if (active()) {
+            broadcast();
+        } else {
+            Network.CHANNEL.sendToAll(new PacketState(loomingState(0)));
+        }
+    }
+
+    private static void repel() {
+        if (!active()) {
+            IncursionState sky = loomingState(0);
+            sky.repelGap = (float) PlanetPath.loomingGap(sky.loomProgress);
+            sky.looming = false;
+            sky.phase = Phase.COUNTDOWN;
+            sky.codeA = currentCode();
+            sky.totalTicks = sky.remainingTicks = 24000;
+            state = sky;
+        } else {
+            state.repelGap = (float) PlanetPath.gap(state.remainingTicks, state.totalTicks);
+        }
+        state.repelTicks = 400;
+        setStorm(false);
+        broadcast();
+    }
+
+    private static void saved() {
+        net.minecraft.advancements.Advancement advancement = server.getAdvancementManager()
+                .getAdvancement(new net.minecraft.util.ResourceLocation("incursion", "survived"));
+        for (EntityPlayerMP player : server.getPlayerList().getPlayers()) {
+            player.connection.sendPacket(new SPacketTitle(SPacketTitle.Type.TITLE,
+                    new TextComponentString("§eYOU SAVED YOUR WORLD!")));
+            if (advancement != null) {
+                player.getAdvancements().grantCriterion(advancement, "saved");
+            }
+        }
+        // o pacote de "salvo" mostra o aviso da conquista
+        Network.CHANNEL.sendToAll(new PacketFloat(0, 0, 0, -5));
+        resetAuto();
+        ImpactEffects.reset();
+        state = new IncursionState();
+        broadcast();
+    }
+
     private static void morning() {
         WorldServer overworld = server.getWorld(0);
         overworld.setWorldTime((overworld.getWorldTime() / 24000L + 1L) * 24000L);
@@ -371,6 +447,15 @@ public class IncursionManager {
             return;
         }
         tickCounter++;
+        MissileControl.tick(server);
+        if (state.repelTicks > 0) {
+            if (--state.repelTicks == 0) {
+                saved();
+            } else if (tickCounter % 20 == 0) {
+                broadcast();
+            }
+            return;
+        }
         if (state.phase == Phase.IDLE) {
             tickCycle();
         }

@@ -28,6 +28,16 @@ public class ClientProxy extends CommonProxy {
     }
 
     @Override
+    public void toggleTimer() {
+        ClientIncursion.toggleTimer();
+    }
+
+    @Override
+    public void saved() {
+        Minecraft.getMinecraft().addScheduledTask(ClientIncursion::saved);
+    }
+
+    @Override
     public void registerDimension(int id) {
         Minecraft.getMinecraft().addScheduledTask(() -> ModDimensions.register(id));
     }

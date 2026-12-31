@@ -5,6 +5,10 @@ import br.ara.incursion.network.IncursionState;
 public class CommonProxy {
     public void preInit() {}
 
+    public void toggleTimer() {}
+
+    public void saved() {}
+
     public void handleState(IncursionState state) {}
 
     public void registerDimension(int id) {}

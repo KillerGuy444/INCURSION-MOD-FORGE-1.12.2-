@@ -25,6 +25,13 @@ public class IncursionState {
     /** true quando a hitbox do planeta encostou no chão. */
     public boolean collided;
     public int collisionTicks;
+    /** Ticks até o impacto enquanto o planeta está só no céu. */
+    public long etaTicks;
+    /** Mísseis que já acertaram. */
+    public int hits;
+    /** Maior que zero: o planeta está indo embora. */
+    public int repelTicks;
+    public float repelGap;
     public PlanetStyle styleA;
     public PlanetStyle styleB;
     public VisualSettings visual;

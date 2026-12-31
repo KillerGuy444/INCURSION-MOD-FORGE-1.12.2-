@@ -1,5 +1,6 @@
 package br.ara.incursion.client;
 
+import br.ara.incursion.content.ModContent;
 import br.ara.incursion.network.IncursionState;
 import br.ara.incursion.network.IncursionState.Phase;
 import br.ara.incursion.util.PlanetPath;
@@ -74,7 +75,7 @@ public class ClientIncursion {
 
     /** 0 sem tempestade; sobe até 1 em 5 segundos. */
     static float storm() {
-        if (state.phase != Phase.COUNTDOWN || state.visual == null) {
+        if (state.phase != Phase.COUNTDOWN || state.visual == null || state.repelTicks > 0) {
             return 0;
         }
         int since = Math.min(state.visual.stormSeconds * 20 - state.remainingTicks,
@@ -91,7 +92,7 @@ public class ClientIncursion {
 
     /** Começa o trecho de modo que ele termine no instante da colisão. */
     private static void tickMusic(Minecraft mc) {
-        if (state.phase != Phase.COUNTDOWN || state.visual == null) {
+        if (state.phase != Phase.COUNTDOWN || state.visual == null || state.repelTicks > 0) {
             stopMusic();
             musicDone = false;
             return;
@@ -142,6 +143,9 @@ public class ClientIncursion {
         if (old == Phase.OUTRO && incoming.phase == Phase.IDLE) {
             return;
         }
+        if (incoming.repelTicks > 0 && state.repelTicks == 0) {
+            arrival = SkyRenderer.ARRIVAL;
+        }
         state = incoming;
         if (incoming.arrivalTicks > 0) {
             arrival = incoming.arrivalTicks;
@@ -168,7 +172,13 @@ public class ClientIncursion {
     }
 
     public static void floating(int x, int y, int z, int block) {
-        ClientEffects.floating(x, y, z, block);
+        if (block == -5) {
+            saved();
+        } else if (block <= -2) {
+            MissileFx.add(x, y, z, block);
+        } else {
+            ClientEffects.floating(x, y, z, block);
+        }
     }
 
     /** Aparência do planeta invasor. */
@@ -226,7 +236,11 @@ public class ClientIncursion {
         tickMusic(mc);
         wind(mc);
         if (state.phase == Phase.COUNTDOWN) {
-            state.remainingTicks = Math.max(-PlanetPath.AFTER, state.remainingTicks - 1);
+            if (state.repelTicks > 0) {
+                state.repelTicks--;
+            } else {
+                state.remainingTicks = Math.max(-PlanetPath.AFTER, state.remainingTicks - 1);
+            }
             double p = progress(0);
             int interval = (int) (200 - 160 * p);
             if (clientTicks % Math.max(1, interval) == 0) {
@@ -299,50 +313,88 @@ public class ClientIncursion {
         event.setRoll(event.getRoll() + (float) Math.sin(time * 1.7) * amount);
     }
 
+    /** Painel do topo fixado com o botão direito do Temporizador. */
+    private static boolean pinned;
+
+    public static void toggleTimer() {
+        pinned = !pinned;
+    }
+
+    public static void saved() {
+        Minecraft.getMinecraft().getToastGui().add(new SavedToast());
+    }
+
+    private static boolean carriesTimer(Minecraft mc) {
+        for (int i = 0; i < mc.player.inventory.getSizeInventory(); i++) {
+            if (mc.player.inventory.getStackInSlot(i).getItem() == ModContent.TIMER) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean holdsTimer(Minecraft mc) {
+        return mc.player.getHeldItemMainhand().getItem() == ModContent.TIMER
+                || mc.player.getHeldItemOffhand().getItem() == ModContent.TIMER;
+    }
+
+    private static void centered(FontRenderer font, String text, float x, float y, int color) {
+        font.drawStringWithShadow(text, x - font.getStringWidth(text) / 2F, y, color);
+    }
+
+    private static String clock(long ticks) {
+        long seconds = Math.max(0, (ticks + 19) / 20);
+        return String.format("%dh %02dm %02ds", seconds / 3600, seconds / 60 % 60, seconds % 60);
+    }
+
     @SubscribeEvent
     public void onHud(RenderGameOverlayEvent.Post event) {
-        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL || state.visual == null
-                || (state.phase != Phase.COUNTDOWN && state.phase != Phase.OUTRO)) {
-            return;
-        }
         Minecraft mc = Minecraft.getMinecraft();
-        ScaledResolution res = new ScaledResolution(mc);
-        int width = res.getScaledWidth();
-        // clarão: cobre o último segundo e meio e a troca de mundo
-        float flash = state.phase == Phase.OUTRO ? Math.min(1, outroTicks * 1.5F / OUTRO_LENGTH)
-                : 0;
-        if (flash > 0.02F) {
-            Gui.drawRect(0, 0, width, res.getScaledHeight(), (int) (flash * 255) << 24 | 0xFFF4E0);
-        }
-        if (state.phase == Phase.OUTRO) {
-            GlStateManager.color(1, 1, 1, 1);
+        if (event.getType() != RenderGameOverlayEvent.ElementType.ALL || mc.player == null) {
             return;
         }
-        int tint = (int) (progress(0) * state.visual.screenTintStrength * 255);
-        if (tint > 3) {
-            Gui.drawRect(0, 0, width, res.getScaledHeight(),
-                    Math.min(255, tint) << 24 | color(state.visual.skyTintColor));
-        }
-        String title;
-        try {
-            title = String.format(state.visual.hudTitle, state.codeA, state.codeB);
-        } catch (java.util.IllegalFormatException e) {
-            title = "Incursion " + state.codeA + " e " + state.codeB;
-        }
+        ScaledResolution res = new ScaledResolution(mc);
+        int width = res.getScaledWidth(), height = res.getScaledHeight();
+        boolean counting = state.phase == Phase.COUNTDOWN && state.repelTicks == 0;
         FontRenderer font = mc.fontRenderer;
-        String time = TimeParser.format(Math.max(0, (state.remainingTicks + 19) / 20));
-        float scale = state.visual.hudScale;
-        GlStateManager.pushMatrix();
-        GlStateManager.translate(width / 2F, state.visual.hudOffsetY, 0);
-        GlStateManager.scale(scale, scale, 1);
-        font.drawStringWithShadow(title, -font.getStringWidth(title) / 2F, 0, color(state.visual.hudTitleColor));
-        font.drawStringWithShadow(time, -font.getStringWidth(time) / 2F, 12, color(state.visual.hudTimerColor));
-        // dos 50 aos 40 segundos, piscando
-        if (state.remainingTicks <= 1000 && state.remainingTicks > 800 && state.remainingTicks / 10 % 2 == 0) {
-            String warning = "Foreign Object Entering The Atmosphere!";
-            font.drawStringWithShadow(warning, -font.getStringWidth(warning) / 2F, 26, 0xFF3333);
+
+        if (state.phase == Phase.OUTRO) {
+            float flash = Math.min(1, outroTicks * 1.5F / OUTRO_LENGTH);
+            if (flash > 0.02F) {
+                Gui.drawRect(0, 0, width, height, (int) (flash * 255) << 24 | 0xFFF4E0);
+            }
         }
-        GlStateManager.popMatrix();
+        if (counting && state.visual != null) {
+            int tint = (int) (progress(0) * state.visual.screenTintStrength * 255);
+            if (tint > 3) {
+                Gui.drawRect(0, 0, width, height, Math.min(255, tint) << 24 | color(state.visual.skyTintColor));
+            }
+            if (state.remainingTicks <= 1000 && state.remainingTicks > 800 && state.remainingTicks / 10 % 2 == 0) {
+                centered(font, "Foreign Object Entering The Atmosphere!", width / 2F, 60, 0xFF3333);
+            }
+        }
+
+        // sem o Temporizador ninguém sabe quanto falta nem quais são as realidades
+        if (carriesTimer(mc)) {
+            boolean detected = counting || (state.phase == Phase.IDLE && state.looming);
+            String codes = detected ? state.codeA + " × " + state.codeB : "";
+            String time = detected ? clock(counting ? state.remainingTicks : state.etaTicks) : "";
+            if (holdsTimer(mc)) {
+                String line = detected ? codes + "  |  " + time + "  |  Mísseis " + state.hits + "/100"
+                        : "Nenhuma Incursão detectada";
+                centered(font, line, width / 2F, height - 62, 0x66FFDD);
+            }
+            if (pinned && detected && state.visual != null) {
+                float scale = state.visual.hudScale;
+                GlStateManager.pushMatrix();
+                GlStateManager.translate(width / 2F, state.visual.hudOffsetY, 0);
+                GlStateManager.scale(scale, scale, 1);
+                centered(font, "Incursion " + state.codeA + " e " + state.codeB, 0, 0,
+                        color(state.visual.hudTitleColor));
+                centered(font, time, 0, 12, color(state.visual.hudTimerColor));
+                GlStateManager.popMatrix();
+            }
+        }
         GlStateManager.color(1, 1, 1, 1);
     }
 
@@ -357,6 +409,8 @@ public class ClientIncursion {
             state = new IncursionState();
             outroTicks = 0;
             arrival = 0;
+            MissileFx.clear();
+            pinned = false;
             stopMusic();
             musicDone = false;
             ClientEffects.clear();

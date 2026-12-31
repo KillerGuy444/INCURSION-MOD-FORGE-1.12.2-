@@ -35,6 +35,7 @@ public class RealityData extends WorldSavedData {
     /** Ponto do chão que o planeta vai atingir. */
     public int anchorX, anchorY, anchorZ, anchorDim;
     public boolean anchored;
+    public int missileHits;
     private final Map<Integer, BlockPos> spawns = new HashMap<>();
 
     public RealityData(String name) {
@@ -82,6 +83,7 @@ public class RealityData extends WorldSavedData {
         anchorZ = nbt.getInteger("anchorZ");
         anchorDim = nbt.getInteger("anchorDim");
         anchored = nbt.getBoolean("anchored");
+        missileHits = nbt.getInteger("missileHits");
         spawns.clear();
         NBTTagCompound list = nbt.getCompoundTag("spawns");
         for (String key : list.getKeySet()) {
@@ -107,6 +109,7 @@ public class RealityData extends WorldSavedData {
         nbt.setInteger("anchorZ", anchorZ);
         nbt.setInteger("anchorDim", anchorDim);
         nbt.setBoolean("anchored", anchored);
+        nbt.setInteger("missileHits", missileHits);
         NBTTagCompound list = new NBTTagCompound();
         for (Map.Entry<Integer, BlockPos> e : spawns.entrySet()) {
             list.setLong(String.valueOf(e.getKey()), e.getValue().toLong());
