@@ -28,13 +28,13 @@ public class ClientProxy extends CommonProxy {
     }
 
     @Override
-    public void toggleTimer() {
-        ClientIncursion.toggleTimer();
+    public void missile(int x, int y, int z, int kind) {
+        Minecraft.getMinecraft().addScheduledTask(() -> ClientIncursion.missile(x, y, z, kind));
     }
 
     @Override
-    public void saved() {
-        Minecraft.getMinecraft().addScheduledTask(ClientIncursion::saved);
+    public void toggleTimer() {
+        Minecraft.getMinecraft().addScheduledTask(ClientIncursion::toggleTimer);
     }
 
     @Override

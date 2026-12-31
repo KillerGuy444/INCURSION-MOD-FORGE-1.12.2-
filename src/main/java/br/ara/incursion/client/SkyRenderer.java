@@ -51,7 +51,6 @@ final class SkyRenderer {
         StormWind.render(viewer.ticksExisted + partialTicks, ClientIncursion.storm(), v.spaceAzimuth);
         GlStateManager.translate(0, -viewer.getEyeHeight(), 0);
         ClientEffects.render(px, py, pz, partialTicks);
-        MissileFx.render(px, py, pz, partialTicks, v.spaceAzimuth);
         GlStateManager.popMatrix();
     }
 
@@ -63,13 +62,11 @@ final class SkyRenderer {
         double radius = v.invaderSize * s.styleB.sizeMultiplier;
         double left = s.remainingTicks - partialTicks;
         double gap = s.looming ? PlanetPath.loomingGap(s.loomProgress) : PlanetPath.gap(left, s.totalTicks);
-        double damage = s.looming ? 0 : PlanetPath.damage(left);
-        boolean leaving = s.repelTicks > 0;
-        if (leaving) {
-            double p = Math.max(0, Math.min(1, (ARRIVAL - s.repelTicks + partialTicks) / 260.0));
-            gap = s.repelGap + (PlanetPath.FAR_GAP - s.repelGap) * p * p;
-            damage = 0;
+        if (s.retreatFrom > 0) {
+            double away = 1 - Math.max(0, s.retreatLeft - partialTicks) / 400.0;
+            gap = s.retreatFrom + (PlanetPath.FAR_GAP - s.retreatFrom) * away * away;
         }
+        double damage = s.looming ? 0 : PlanetPath.damage(left);
 
         double[] ground = ClientIncursion.ground(partialTicks);
         RealPlanet.Draw d = new RealPlanet.Draw();
@@ -81,16 +78,17 @@ final class SkyRenderer {
         d.y = ground[1] + radius - 14 * damage + dir[1] * gap - ey;
         d.z = ground[2] + dir[2] * gap - ez;
         d.spin = 0;
-        d.fire = s.looming || leaving ? 0 : (float) Math.max(0, Math.min(1, 1 - left / 4800));
+        d.fire = s.looming ? 0 : (float) Math.max(0, Math.min(1, 1 - left / 4800));
 
         float arrival = Math.max(0, ClientIncursion.arrival - partialTicks);
         float since = arrival > 0 ? ARRIVAL - arrival : ARRIVAL;
         d.alpha = Math.max(0, Math.min(1, (since - 165) / 40F)) * 0.96F;
-        if (leaving) {
-            // indo embora: fica visível até atravessar o buraco
-            d.alpha = Math.max(0, Math.min(1, (265 - since) / 45F)) * 0.96F;
+        if (s.exit) {
+            // a mesma quebra do céu, mas agora o planeta some por ela
+            d.alpha = arrival > 0 ? (1 - Math.max(0, Math.min(1, (since - 165) / 40F))) * 0.96F : 0;
         }
 
+        Missiles.planet = new double[]{d.x, d.y, d.z};
         double length = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
         double[] toward = {d.x / length, d.y / length, d.z / length};
         float fade = Math.min(1, arrival / 40F);

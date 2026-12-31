@@ -99,7 +99,7 @@ public class CommandIncursion extends CommandBase {
             throw new CommandException("Já existe uma incursão. Use /Incursion cancel.");
         }
         if (IncursionManager.locked()) {
-            throw new CommandException("O Mundo Bélico não sofre incursões. Para testar: /Incursion reset");
+            throw new CommandException("Este mundo não sofre incursões. Para testar: /Incursion reset");
         }
         try {
             String codeA = RealityCode.display(a);

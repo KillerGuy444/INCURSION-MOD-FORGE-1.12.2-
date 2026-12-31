@@ -1,5 +1,6 @@
 package br.ara.incursion.client;
 
+import br.ara.incursion.IncursionMod;
 import br.ara.incursion.content.ModContent;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.item.Item;
@@ -9,14 +10,14 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.Side;
 
-@Mod.EventBusSubscriber(value = Side.CLIENT, modid = "incursion")
+@Mod.EventBusSubscriber(value = Side.CLIENT, modid = IncursionMod.MODID)
 public final class ModModels {
     private ModModels() {}
 
     @SubscribeEvent
-    public static void register(ModelRegistryEvent event) {
-        for (Item item : new Item[]{ModContent.PLATFORM_ITEM, ModContent.TIMER, ModContent.MISSILE,
-                ModContent.ARGOS, ModContent.PLANET}) {
+    public static void models(ModelRegistryEvent event) {
+        for (Item item : new Item[]{ModContent.TIMER, ModContent.MISSILE, ModContent.MISSILE_ARA,
+                ModContent.PLATFORM, ModContent.EARTH}) {
             ModelLoader.setCustomModelResourceLocation(item, 0,
                     new ModelResourceLocation(item.getRegistryName(), "inventory"));
         }

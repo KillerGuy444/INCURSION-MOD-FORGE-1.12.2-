@@ -1,0 +1,40 @@
+{
+ "variants": {
+  "loaded=0,part=0": {
+   "model": "incursion:platform"
+  },
+  "loaded=0,part=1": {
+   "model": "incursion:platform"
+  },
+  "loaded=0,part=2": {
+   "model": "incursion:platform"
+  },
+  "loaded=0,part=3": {
+   "model": "incursion:platform"
+  },
+  "loaded=1,part=0": {
+   "model": "incursion:platform_missile"
+  },
+  "loaded=1,part=1": {
+   "model": "incursion:platform"
+  },
+  "loaded=1,part=2": {
+   "model": "incursion:platform"
+  },
+  "loaded=1,part=3": {
+   "model": "incursion:platform"
+  },
+  "loaded=2,part=0": {
+   "model": "incursion:platform_ara"
+  },
+  "loaded=2,part=1": {
+   "model": "incursion:platform"
+  },
+  "loaded=2,part=2": {
+   "model": "incursion:platform"
+  },
+  "loaded=2,part=3": {
+   "model": "incursion:platform"
+  }
+ }
+}

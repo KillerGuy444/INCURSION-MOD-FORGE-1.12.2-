@@ -1,0 +1,171 @@
+{
+ "ambientocclusion": false,
+ "textures": {
+  "particle": "incursion:blocks/platform",
+  "p": "incursion:blocks/platform",
+  "b": "incursion:blocks/gold",
+  "n": "incursion:blocks/blue"
+ },
+ "elements": [
+  {
+   "from": [
+    0,
+    0,
+    0
+   ],
+   "to": [
+    16,
+    4,
+    16
+   ],
+   "faces": {
+    "up": {
+     "texture": "#p"
+    },
+    "down": {
+     "texture": "#p"
+    },
+    "north": {
+     "texture": "#p"
+    },
+    "south": {
+     "texture": "#p"
+    },
+    "east": {
+     "texture": "#p"
+    },
+    "west": {
+     "texture": "#p"
+    }
+   }
+  },
+  {
+   "from": [
+    13,
+    4,
+    13
+   ],
+   "to": [
+    19,
+    24,
+    19
+   ],
+   "faces": {
+    "up": {
+     "texture": "#b"
+    },
+    "down": {
+     "texture": "#b"
+    },
+    "north": {
+     "texture": "#b"
+    },
+    "south": {
+     "texture": "#b"
+    },
+    "east": {
+     "texture": "#b"
+    },
+    "west": {
+     "texture": "#b"
+    }
+   }
+  },
+  {
+   "from": [
+    14,
+    24,
+    14
+   ],
+   "to": [
+    18,
+    30,
+    18
+   ],
+   "faces": {
+    "up": {
+     "texture": "#n"
+    },
+    "down": {
+     "texture": "#n"
+    },
+    "north": {
+     "texture": "#n"
+    },
+    "south": {
+     "texture": "#n"
+    },
+    "east": {
+     "texture": "#n"
+    },
+    "west": {
+     "texture": "#n"
+    }
+   }
+  },
+  {
+   "from": [
+    11,
+    4,
+    15
+   ],
+   "to": [
+    21,
+    9,
+    17
+   ],
+   "faces": {
+    "up": {
+     "texture": "#n"
+    },
+    "down": {
+     "texture": "#n"
+    },
+    "north": {
+     "texture": "#n"
+    },
+    "south": {
+     "texture": "#n"
+    },
+    "east": {
+     "texture": "#n"
+    },
+    "west": {
+     "texture": "#n"
+    }
+   }
+  },
+  {
+   "from": [
+    15,
+    4,
+    11
+   ],
+   "to": [
+    17,
+    9,
+    21
+   ],
+   "faces": {
+    "up": {
+     "texture": "#n"
+    },
+    "down": {
+     "texture": "#n"
+    },
+    "north": {
+     "texture": "#n"
+    },
+    "south": {
+     "texture": "#n"
+    },
+    "east": {
+     "texture": "#n"
+    },
+    "west": {
+     "texture": "#n"
+    }
+   }
+  }
+ ]
+}
