@@ -25,8 +25,9 @@ public class ItemPlatform extends Item {
         if (!world.isRemote) {
             IBlockState state = ModContent.PLATFORM_BLOCK.getDefaultState();
             for (int part = 0; part < 4; part++) {
-                world.setBlockState(origin.add(part & 1, 0, part >> 1),
-                        state.withProperty(BlockPlatform.PART, part), 2);
+                // a entrada de redstone fica virada para quem colocou
+                world.setBlockState(origin.add(part & 1, 0, part >> 1), state.withProperty(BlockPlatform.PART, part)
+                        .withProperty(BlockPlatform.FACING, player.getHorizontalFacing().getOpposite()), 2);
             }
             player.getHeldItem(hand).shrink(1);
         }

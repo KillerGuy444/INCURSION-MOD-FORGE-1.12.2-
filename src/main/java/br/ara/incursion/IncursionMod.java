@@ -15,7 +15,7 @@ import net.minecraftforge.fml.common.event.FMLServerStoppedEvent;
 
 import java.io.File;
 
-@Mod(modid = IncursionMod.MODID, name = "Incursion Mod", version = "1.1.0", acceptedMinecraftVersions = "[1.12.2]")
+@Mod(modid = IncursionMod.MODID, name = "Incursion Mod", version = "1.1.1", acceptedMinecraftVersions = "[1.12.2]")
 public class IncursionMod {
     public static final String MODID = "incursion";
 

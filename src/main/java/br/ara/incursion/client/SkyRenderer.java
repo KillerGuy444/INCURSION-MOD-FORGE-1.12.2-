@@ -84,21 +84,24 @@ final class SkyRenderer {
         float since = arrival > 0 ? ARRIVAL - arrival : ARRIVAL;
         d.alpha = Math.max(0, Math.min(1, (since - 165) / 40F)) * 0.96F;
         if (s.exit) {
-            // a mesma quebra do céu, mas agora o planeta some por ela
-            d.alpha = arrival > 0 ? (1 - Math.max(0, Math.min(1, (since - 165) / 40F))) * 0.96F : 0;
+            // o planeta não some: encolhe para dentro do buraco
+            double shrink = 1 - smooth((since - 90) / 250.0);
+            d.radius *= arrival > 0 ? shrink : 0;
+            d.alpha = d.radius > 1 ? 0.96F : 0;
         }
 
-        Missiles.planet = new double[]{d.x, d.y, d.z};
         double length = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
         double[] toward = {d.x / length, d.y / length, d.z / length};
         float fade = Math.min(1, arrival / 40F);
         if (arrival > 0) {
-            hole(toward, limit * 1.02, since, Math.min(1, arrival / 8F));
+            hole(toward, limit * 1.02, since, Math.min(1, arrival / 8F), s.exit);
         }
         if (d.alpha > 0.01F) {
             RealPlanet.draw(d, time);
+            // depois de desenhado, x, y, z e raio já estão na escala usada na tela
+            Missiles.planet = new double[]{d.x, d.y, d.z, d.radius};
         }
-        if (arrival > 0) {
+        if (arrival > 0 && !s.exit) {
             glass(toward, limit * 0.97, since, fade);
         }
     }
@@ -134,9 +137,15 @@ final class SkyRenderer {
     }
 
     /** O buraco escuro e estrelado por onde o planeta atravessa. */
-    private static void hole(double[] c, double distance, float since, float alpha) {
+    private static double smooth(double t) {
+        t = Math.max(0, Math.min(1, t));
+        return t * t * (3 - 2 * t);
+    }
+
+    private static void hole(double[] c, double distance, float since, float alpha, boolean exit) {
         // o centro só se quebra depois que as rachaduras se conectam
-        double open = Math.max(0, Math.min(1, (since - 150) / 14.0));
+        double open = exit ? smooth(since / 40.0) * (1 - smooth((since - 110) / 270.0))
+                : Math.max(0, Math.min(1, (since - 150) / 14.0));
         if (open <= 0) {
             return;
         }
@@ -145,7 +154,7 @@ final class SkyRenderer {
         BufferBuilder buffer = tess.getBuffer();
         buffer.begin(GL11.GL_TRIANGLES, DefaultVertexFormats.POSITION_COLOR);
         for (int i = 0; i < RAYS; i++) {
-            double left = 1 - closed(i, since);
+            double left = 1 - (exit ? 0 : closed(i, since));
             if (left <= 0) {
                 continue;
             }
@@ -162,7 +171,7 @@ final class SkyRenderer {
             double theta = Math.sqrt(random.nextDouble()) * Math.toRadians(8) * open;
             double phi = random.nextDouble() * Math.PI * 2;
             // as estrelas somem junto com o pedaço do céu que se fecha
-            if (theta > Math.toRadians(8) * (1 - closed((int) (phi / (Math.PI * 2) * RAYS), since))) {
+            if (theta > Math.toRadians(8) * (1 - (exit ? 0 : closed((int) (phi / (Math.PI * 2) * RAYS), since)))) {
                 continue;
             }
             for (int k = 0; k < 4; k++) {
@@ -174,7 +183,7 @@ final class SkyRenderer {
         }
         // cacos voltando para o lugar, um setor de cada vez
         for (int i = 0; i < RAYS; i++) {
-            double done = closed(i, since);
+            double done = (exit ? 0 : closed(i, since));
             if (done <= 0 || done >= 1) {
                 continue;
             }

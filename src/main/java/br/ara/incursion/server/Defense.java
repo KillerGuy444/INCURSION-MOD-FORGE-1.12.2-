@@ -55,20 +55,17 @@ public final class Defense {
             return false;
         }
         int dimension = world.provider.getDimension();
-        flights.add(new int[]{now + 100, special ? 1 : 0, base.getX() + 1, base.getY() + 1, base.getZ() + 1,
-                dimension});
+        flights.add(new int[]{now + 100, special ? 1 : 0, 0, 0, 0, dimension});
         Network.CHANNEL.sendToDimension(new PacketMissile(base.getX() + 1, base.getY() + 1, base.getZ() + 1,
                 special ? 1 : 0), dimension);
-        // o planeta revida em metade das vezes
-        if (RANDOM.nextBoolean()) {
-            double angle = RANDOM.nextDouble() * Math.PI * 2, distance = 10 + RANDOM.nextInt(30);
+        // o planeta não ataca; em 10% dos lançamentos um míssil dele cai sem explodir
+        if (!special && RANDOM.nextInt(10) == 0) {
+            double angle = RANDOM.nextDouble() * Math.PI * 2, distance = 6 + RANDOM.nextInt(14);
             BlockPos column = new BlockPos(base.getX() + Math.cos(angle) * distance, 0,
                     base.getZ() + Math.sin(angle) * distance);
             if (world.isBlockLoaded(column)) {
                 BlockPos ground = world.getHeight(column);
                 flights.add(new int[]{now + 140, 2, ground.getX(), ground.getY(), ground.getZ(), dimension});
-                Network.CHANNEL.sendToDimension(new PacketMissile(ground.getX(), ground.getY(), ground.getZ(), 2),
-                        dimension);
             }
         }
         return true;
@@ -93,28 +90,25 @@ public final class Defense {
         }
     }
 
-    /** Míssil inimigo: 10% não explodem e podem ser reaproveitados. */
+    /** Míssil vindo do planeta: não explode e pode ser reaproveitado. */
     private static void land(WorldServer world, BlockPos pos) {
         if (!world.isBlockLoaded(pos)) {
             return;
         }
-        if (RANDOM.nextInt(10) == 0) {
-            EntityItem item = new EntityItem(world, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
-                    new ItemStack(ModContent.MISSILE_ARA));
-            item.setNoDespawn();
-            item.setGlowing(true);
-            world.spawnEntity(item);
-            say("Um míssil não explodiu!");
-        } else {
-            world.createExplosion(null, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, 3F, true);
-        }
+        EntityItem item = new EntityItem(world, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5,
+                new ItemStack(ModContent.MISSILE_ARA));
+        item.setNoDespawn();
+        item.setGlowing(true);
+        world.spawnEntity(item);
+        say("Um míssil da A•R•A Industries caiu perto da plataforma!");
     }
 
     private static void hit(MinecraftServer server, boolean special) {
         if (!IncursionManager.targetable()) {
             return;
         }
-        int seconds = special ? 20 : 10;
+        // comum: 2 ou 3 segundos, com 30% de chance de 5; A•R•A: 10
+        int seconds = special ? 10 : RANDOM.nextInt(10) < 3 ? 5 : 2 + RANDOM.nextInt(2);
         RealityData data = RealityData.get(server);
         data.hits++;
         data.markDirty();

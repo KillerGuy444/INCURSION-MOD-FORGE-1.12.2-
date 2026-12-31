@@ -235,7 +235,12 @@ public class ClientIncursion {
         solid(mc);
         if (arrival > 0) {
             int since = SkyRenderer.ARRIVAL - arrival;
-            if (since < 140 && since % 10 == 2) {
+            if (state.exit) {
+                // saída: sem rachaduras, só o buraco se abrindo e fechando
+                if (since == 2) {
+                    sound(SoundEvents.BLOCK_PORTAL_TRIGGER, 0.6F);
+                }
+            } else if (since < 140 && since % 10 == 2) {
                 sound(SoundEvents.BLOCK_GLASS_BREAK, 0.5F + (since % 7) * 0.08F);
             } else if (since == 150) {
                 sound(SoundEvents.BLOCK_GLASS_BREAK, 0.5F);
@@ -281,16 +286,22 @@ public class ClientIncursion {
 
     @SubscribeEvent
     public void onWorldRender(RenderWorldLastEvent event) {
-        net.minecraft.entity.Entity viewer = Minecraft.getMinecraft().getRenderViewEntity();
-        if (viewer != null) {
-            float pt = event.getPartialTicks();
-            Missiles.render(viewer.lastTickPosX + (viewer.posX - viewer.lastTickPosX) * pt,
-                    viewer.lastTickPosY + (viewer.posY - viewer.lastTickPosY) * pt,
-                    viewer.lastTickPosZ + (viewer.posZ - viewer.lastTickPosZ) * pt, pt);
-        }
         if (state.phase == Phase.COUNTDOWN || (state.phase == Phase.IDLE && state.looming)
                 ) {
             SkyRenderer.render(state, event.getPartialTicks());
+        }
+        net.minecraft.entity.Entity viewer = Minecraft.getMinecraft().getRenderViewEntity();
+        if (viewer != null) {
+            float pt = event.getPartialTicks();
+            double eye = viewer.getEyeHeight();
+            GlStateManager.pushMatrix();
+            GlStateManager.translate(0, eye, 0);
+            GlStateManager.disableFog();
+            Missiles.render(viewer.lastTickPosX + (viewer.posX - viewer.lastTickPosX) * pt,
+                    viewer.lastTickPosY + (viewer.posY - viewer.lastTickPosY) * pt + eye,
+                    viewer.lastTickPosZ + (viewer.posZ - viewer.lastTickPosZ) * pt, pt);
+            GlStateManager.enableFog();
+            GlStateManager.popMatrix();
         }
     }
 
@@ -310,7 +321,7 @@ public class ClientIncursion {
     @SubscribeEvent
     public void onCamera(EntityViewRenderEvent.CameraSetup event) {
         double time = clientTicks + event.getRenderPartialTicks();
-        if (arrival > 0 && state.visual != null) {
+        if (arrival > 0 && state.visual != null && !state.exit) {
             // tremor enquanto a realidade se quebra
             float quake = (float) (Math.max(0, 1 - Math.abs(SkyRenderer.ARRIVAL - arrival - 185) / 45.0) * 1.2 * state.visual.cameraShake);
             event.setYaw(event.getYaw() + (float) Math.sin(time * 2.6) * quake);

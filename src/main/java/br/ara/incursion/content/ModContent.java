@@ -38,6 +38,8 @@ public final class ModContent {
     @SubscribeEvent
     public static void blocks(RegistryEvent.Register<Block> event) {
         event.getRegistry().register(PLATFORM_BLOCK);
+        net.minecraftforge.fml.common.registry.GameRegistry.registerTileEntity(TilePlatform.class,
+                new net.minecraft.util.ResourceLocation(IncursionMod.MODID, "platform"));
     }
 
     @SubscribeEvent
